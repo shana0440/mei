@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
-import { appendFileSync, mkdirSync } from "node:fs";
-import { dirname } from "node:path";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { home } from "./paths.ts";
 
 export type RunOptions = {
@@ -43,7 +43,22 @@ function sessionArgs({ sessionId, sessionDir }: RunOptions): string[] {
   ];
 }
 
-function runArgs(options: RunOptions): string[] {
+function homeInstructions(cwd: string): string {
+  const file = join(home, "AGENTS.md");
+  if (!existsSync(file)) return "";
+  const homeDir = realpathSync(home);
+  for (let folder = realpathSync(cwd); ; folder = dirname(folder)) {
+    if (folder === homeDir) return "";
+    if (folder === dirname(folder)) break;
+  }
+  return `## mei home instructions (${file})\n\nResolve relative paths in these instructions from ${home}.\n\n${readFileSync(file, "utf8")}`;
+}
+
+function runArgs(options: RunOptions, cwd: string): string[] {
+  const appendSystemPrompt = [
+    options.contextFiles === false ? "" : homeInstructions(cwd),
+    options.appendSystemPrompt,
+  ].filter(Boolean).join("\n\n");
   return [
     "--mode",
     "json",
@@ -51,7 +66,7 @@ function runArgs(options: RunOptions): string[] {
     ...(options.model ? ["--model", options.model] : []),
     ...(options.tools === false ? ["--no-tools"] : []),
     ...(options.contextFiles === false ? ["--no-context-files"] : []),
-    ...(options.appendSystemPrompt ? ["--append-system-prompt", options.appendSystemPrompt] : []),
+    ...(appendSystemPrompt ? ["--append-system-prompt", appendSystemPrompt] : []),
     "--",
     options.prompt,
   ];
@@ -82,8 +97,9 @@ export async function run(options: RunOptions): Promise<RunResult> {
 
   const { timeoutMinutes, signal } = options;
   const stoppable = timeoutMinutes !== undefined || signal !== undefined;
-  const child = spawn("pi-bolt", runArgs(options), {
-    cwd: options.cwd ?? home,
+  const cwd = options.cwd ?? home;
+  const child = spawn("pi-bolt", runArgs(options, cwd), {
+    cwd,
     detached: stoppable,
     stdio: ["ignore", "pipe", "pipe"],
   });
