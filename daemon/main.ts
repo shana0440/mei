@@ -2,7 +2,7 @@ import { EventEmitter, once } from "node:events";
 import { randomUUID } from "node:crypto";
 import { mkdirSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { loadBoard } from "./board.ts";
+import { addCard, checkCardsFit, getCard, listBoard, loadBoard } from "./board.ts";
 import { runCommand } from "./client.ts";
 import { loadConfig } from "./config.ts";
 import type { Config } from "./config.ts";
@@ -44,9 +44,14 @@ function removeFilesExcept(dir: string, keep: (file: string) => boolean): void {
 await runCommand(async () => {
   copyMissingToHome();
   let config = loadConfig(configPath);
-  let board = loadBoard(boardPath);
   mkdirSync(logsDir, { recursive: true });
   const db = openDb(dbPath);
+  const readBoard = () => {
+    const next = loadBoard(boardPath);
+    checkCardsFit(db, next, boardPath);
+    return next;
+  };
+  let board = readBoard();
   const progress = new EventEmitter();
   const deps: Deps = {
     db,
@@ -172,7 +177,7 @@ await runCommand(async () => {
       return {};
     },
     reload: () => {
-      const next = { config: loadConfig(configPath), board: loadBoard(boardPath) };
+      const next = { config: loadConfig(configPath), board: readBoard() };
       apply(next.config);
       board = next.board;
       return {};
@@ -227,6 +232,9 @@ await runCommand(async () => {
       rearm();
       return {};
     },
+    board: () => ({ columns: listBoard(db, board) }),
+    card: ({ id }) => ({ card: getCard(db, id) }),
+    addCard: ({ card }) => ({ id: addCard(db, board, card, "user", Date.now()) }),
     status: () => ({
       events: recentEvents(db, 10),
       timers: listTimers(db),

@@ -1,0 +1,76 @@
+import { parseArgs } from "node:util";
+import { request, runCommand } from "./client.ts";
+import type { Card, CardChange, CardSummary, ColumnListing } from "./board.ts";
+
+const usage = `Usage:
+  mei board [--json]
+  mei board show <card> [--json]
+  mei board add "<title>" [--description <text>] [--tag <tag>]... [--column <column>]
+
+A card is its number, like 12 or #12. A new card goes to the first column unless --column names another.`;
+
+function cardId(text: string | undefined): number {
+  const id = Number(text?.replace(/^#/, ""));
+  if (!Number.isInteger(id) || id <= 0) throw new Error(usage);
+  return id;
+}
+
+function line({ id, title, tags, holder }: CardSummary): string {
+  return [`  #${id}`, title, tags.join(", "), holder === null ? "" : `held by ${holder}`].filter(Boolean).join("  ");
+}
+
+function printBoard(columns: ColumnListing[]): void {
+  for (const column of columns) {
+    console.log(`${column.name}  ${column.description}`);
+    for (const card of column.cards) console.log(line(card));
+  }
+}
+
+function changed(change: CardChange): string {
+  switch (change.type) {
+    case "created":
+      return `created in ${change.column}${change.tags.length ? ` with tags ${change.tags.join(", ")}` : ""}`;
+  }
+}
+
+function printCard(card: Card): void {
+  console.log(`#${card.id}  ${card.title}`);
+  const facts = [`column ${card.column}`, card.tags.length ? `tags ${card.tags.join(", ")}` : "", card.holder ? `held by ${card.holder}` : ""];
+  console.log(facts.filter(Boolean).join("  ·  "));
+  if (card.description) console.log(`\n${card.description}`);
+  console.log("\nHistory:");
+  for (const { at, actor, change } of card.history) console.log(`${new Date(at).toLocaleString()}  ${actor}  ${changed(change)}`);
+}
+
+await runCommand(async () => {
+  const { values, positionals } = parseArgs({
+    allowPositionals: true,
+    options: {
+      json: { type: "boolean" },
+      description: { type: "string", default: "" },
+      tag: { type: "string", multiple: true, default: [] },
+      column: { type: "string" },
+    },
+  });
+  const [action, ...args] = positionals;
+  const print = <T>(reply: T, asText: (reply: T) => void) => (values.json ? console.log(JSON.stringify(reply, null, 2)) : asText(reply));
+  if (action === undefined) {
+    const { columns } = await request({ type: "board" });
+    print(columns, printBoard);
+    return;
+  }
+  if (action === "show" && args.length === 1) {
+    const { card } = await request({ type: "card", id: cardId(args[0]) });
+    print(card, printCard);
+    return;
+  }
+  if (action === "add" && args.length === 1) {
+    const { id } = await request({
+      type: "addCard",
+      card: { title: args[0], description: values.description, tags: values.tag, column: values.column },
+    });
+    console.log(`Added #${id}`);
+    return;
+  }
+  throw new Error(usage);
+});

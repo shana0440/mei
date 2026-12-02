@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import type { DatabaseSync } from "node:sqlite";
 import { parse } from "smol-toml";
 import { z } from "zod";
 
@@ -54,4 +55,79 @@ export function loadBoard(path: string): Board {
     if (issue.code === "unrecognized_keys") return `${path}: ${where && `${where}: `}unknown key ${issue.keys.join(", ")}`;
     return `${path}: ${where} ${issue.message}`;
   }).join("\n"));
+}
+
+export type CardChange =
+  | { type: "created"; column: string; title: string; description: string; tags: string[] };
+
+export type HistoryEntry = { at: number; actor: string; change: CardChange };
+export type CardSummary = { id: number; title: string; column: string; tags: string[]; holder: string | null };
+export type Card = CardSummary & { description: string; createdAt: number; history: HistoryEntry[] };
+export type ColumnListing = Column & { cards: CardSummary[] };
+export type NewCard = { title: string; description: string; tags: string[]; column?: string };
+
+function inTransaction<T>(db: DatabaseSync, work: () => T): T {
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    const result = work();
+    db.exec("COMMIT");
+    return result;
+  } catch (error) {
+    db.exec("ROLLBACK");
+    throw error;
+  }
+}
+
+function record(db: DatabaseSync, id: number, actor: string, change: CardChange, now: number): void {
+  db.prepare("INSERT INTO card_history (card_id, at, actor, change) VALUES (?, ?, ?, ?)").run(id, now, actor, JSON.stringify(change));
+}
+
+function columnNamed(board: Board, name: string): Column {
+  const column = board.columns.find((candidate) => candidate.name === name);
+  if (!column) throw new Error(`"${name}" is not a column; the columns are ${board.columns.map((column) => column.name).join(", ")}`);
+  return column;
+}
+
+function tagsOf(db: DatabaseSync, id: number): string[] {
+  return db.prepare("SELECT tag FROM card_tags WHERE card_id = ? ORDER BY tag").all(id).map(({ tag }) => String(tag));
+}
+
+const selectCards = "SELECT id, title, column_name AS column, holder FROM cards";
+
+function summaries(db: DatabaseSync, where: string, ...params: (string | number)[]): CardSummary[] {
+  return db.prepare(`${selectCards} ${where}`).all(...params)
+    .map((row) => ({ ...row, tags: tagsOf(db, Number(row.id)) }) as CardSummary);
+}
+
+export function addCard(db: DatabaseSync, board: Board, card: NewCard, actor: string, now: number): number {
+  const column = columnNamed(board, card.column ?? board.columns[0].name).name;
+  const tags = [...new Set(card.tags)].sort();
+  return inTransaction(db, () => {
+    const id = Number(db.prepare("INSERT INTO cards (title, description, column_name, created_at) VALUES (?, ?, ?, ?)")
+      .run(card.title, card.description, column, now).lastInsertRowid);
+    for (const tag of tags) db.prepare("INSERT INTO card_tags (card_id, tag) VALUES (?, ?)").run(id, tag);
+    record(db, id, actor, { type: "created", column, title: card.title, description: card.description, tags }, now);
+    return id;
+  });
+}
+
+export function listBoard(db: DatabaseSync, board: Board): ColumnListing[] {
+  return board.columns.map((column) => ({ ...column, cards: summaries(db, "WHERE column_name = ? ORDER BY id", column.name) }));
+}
+
+export function getCard(db: DatabaseSync, id: number): Card {
+  const [summary] = summaries(db, "WHERE id = ?", id);
+  if (!summary) throw new Error(`No card is numbered ${id}`);
+  const { description, createdAt } = db.prepare("SELECT description, created_at AS createdAt FROM cards WHERE id = ?").get(id) as
+    { description: string; createdAt: number };
+  const history = db.prepare("SELECT at, actor, change FROM card_history WHERE card_id = ? ORDER BY id").all(id)
+    .map(({ at, actor, change }) => ({ at, actor, change: JSON.parse(String(change)) }) as HistoryEntry);
+  return { ...summary, description, createdAt, history };
+}
+
+export function checkCardsFit(db: DatabaseSync, board: Board, path: string): void {
+  const names = board.columns.map((column) => column.name);
+  const stranded = summaries(db, "ORDER BY id").filter((card) => !names.includes(card.column));
+  if (stranded.length === 0) return;
+  throw new Error(stranded.map((card) => `${path}: column "${card.column}" is gone but card #${card.id} is in it`).join("\n"));
 }

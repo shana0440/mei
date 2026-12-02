@@ -60,6 +60,26 @@ const migrations = [
      SELECT id, COALESCE(json_extract(payload, '$.origin'), json_extract(payload, '$.sessionId'), session_id),
             finished_at, 'assistant', COALESCE(error, result)
      FROM events WHERE type IN ('user.message','task.script','task.background') AND status IN ('done','failed')`,
+  `CREATE TABLE cards (
+     id INTEGER PRIMARY KEY,
+     title TEXT NOT NULL,
+     description TEXT NOT NULL,
+     column_name TEXT NOT NULL,
+     holder TEXT UNIQUE,
+     created_at INTEGER NOT NULL
+   );
+   CREATE TABLE card_tags (
+     card_id INTEGER NOT NULL REFERENCES cards (id),
+     tag TEXT NOT NULL,
+     PRIMARY KEY (card_id, tag)
+   );
+   CREATE TABLE card_history (
+     id INTEGER PRIMARY KEY,
+     card_id INTEGER NOT NULL REFERENCES cards (id),
+     at INTEGER NOT NULL,
+     actor TEXT NOT NULL,
+     change TEXT NOT NULL
+   )`,
 ];
 
 export function openDb(path: string): DatabaseSync {
