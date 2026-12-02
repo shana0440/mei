@@ -42,6 +42,10 @@ function changed(change: CardChange): string {
       return `removed tags ${change.tags.join(", ")}`;
     case "moved":
       return `moved from ${change.from} to ${change.to}`;
+    case "claimed":
+      return "took the card";
+    case "finished":
+      return `finished, moving from ${change.from} to ${change.to}:\n${change.summary.replace(/^/gm, "    ")}`;
   }
 }
 

@@ -61,7 +61,9 @@ export type CardChange =
   | { type: "created"; column: string; title: string; description: string; tags: string[] }
   | { type: "commented"; text: string }
   | { type: "tagged" | "untagged"; tags: string[] }
-  | { type: "moved"; from: string; to: string };
+  | { type: "moved"; from: string; to: string }
+  | { type: "claimed" }
+  | { type: "finished"; from: string; to: string; summary: string };
 
 export type HistoryEntry = { at: number; actor: string; change: CardChange };
 export type CardSummary = { id: number; title: string; column: string; tags: string[]; holder: string | null };
@@ -154,6 +156,30 @@ export function editCard(db: DatabaseSync, board: Board, edit: CardEdit, actor: 
   inTransaction(db, () => {
     const card = existing(db, edit.id);
     record(db, edit.id, actor, change(db, board, card, edit), now);
+  });
+}
+
+export function claimCard(db: DatabaseSync, id: number, worker: string, now: number): void {
+  inTransaction(db, () => {
+    const card = existing(db, id);
+    if (card.holder !== null) throw new Error(`#${id} is held by ${card.holder}`);
+    const [held] = summaries(db, "WHERE holder = ?", worker);
+    if (held) throw new Error(`${worker} already holds #${held.id}`);
+    db.prepare("UPDATE cards SET holder = ? WHERE id = ?").run(worker, id);
+    record(db, id, worker, { type: "claimed" }, now);
+  });
+}
+
+export function finishCard(db: DatabaseSync, board: Board, id: number, worker: string, to: string, summary: string, now: number): void {
+  inTransaction(db, () => {
+    const card = existing(db, id);
+    if (card.holder !== worker) throw new Error(`#${id} is not held by ${worker}`);
+    const { movesTo } = columnNamed(board, card.column);
+    if (!movesTo.includes(to)) {
+      throw new Error(`#${id} can't move from ${card.column} to ${to}; it can move to ${movesTo.join(", ") || "no other column"}`);
+    }
+    db.prepare("UPDATE cards SET column_name = ?, holder = NULL WHERE id = ?").run(to, id);
+    record(db, id, worker, { type: "finished", from: card.column, to, summary }, now);
   });
 }
 
