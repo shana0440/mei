@@ -7,7 +7,7 @@ import { runCommand } from "./client.ts";
 import { loadConfig } from "./config.ts";
 import type { Config } from "./config.ts";
 import { openDb } from "./db.ts";
-import { canTake, listWorker, loadTeam, setPaused } from "./jobs.ts";
+import { canTake, listWorker, loadTeam, markCards, setPaused } from "./jobs.ts";
 import {
   addEvent,
   backgroundTasks,
@@ -236,7 +236,7 @@ await runCommand(async () => {
       rearm();
       return {};
     },
-    board: () => ({ columns: listBoard(db, board) }),
+    board: () => ({ columns: markCards(team, listBoard(db, board)) }),
     card: ({ id }) => ({ card: getCard(db, id) }),
     addCard: ({ card }) => ({ id: addCard(db, board, card, "user", Date.now()) }),
     editCard: ({ edit }) => {

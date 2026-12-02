@@ -1,6 +1,7 @@
 import { parseArgs } from "node:util";
 import { request, runCommand } from "./client.ts";
-import type { Card, CardChange, CardSummary, ColumnListing } from "./board.ts";
+import type { Card, CardChange } from "./board.ts";
+import type { MarkedCard, MarkedColumn } from "./jobs.ts";
 
 const usage = `Usage:
   mei board [--json]
@@ -19,11 +20,12 @@ function cardId(text: string | undefined): number {
   return id;
 }
 
-function line({ id, title, tags, holder }: CardSummary): string {
-  return [`  #${id}`, title, tags.join(", "), holder === null ? "" : `held by ${holder}`].filter(Boolean).join("  ");
+function line({ id, title, tags, holder, nobodyCanTake }: MarkedCard): string {
+  const state = holder !== null ? `held by ${holder}` : nobodyCanTake ? "no worker can take it" : "";
+  return [`  #${id}`, title, tags.join(", "), state].filter(Boolean).join("  ");
 }
 
-function printBoard(columns: ColumnListing[]): void {
+function printBoard(columns: MarkedColumn[]): void {
   for (const column of columns) {
     console.log(`${column.name}  ${column.description}`);
     for (const card of column.cards) console.log(line(card));

@@ -4,7 +4,7 @@ import { isDeepStrictEqual } from "node:util";
 import { parse } from "smol-toml";
 import { z } from "zod";
 import { loadToml, missingOr, text } from "./board.ts";
-import type { Board, CardSummary } from "./board.ts";
+import type { Board, CardSummary, ColumnListing } from "./board.ts";
 import { jobsDir, workersDir } from "./paths.ts";
 
 const model = text.min(1, { error: "must name a model as provider/id" });
@@ -37,12 +37,23 @@ export type Worker = {
   paused: boolean;
 };
 
-export type Team = { workers: Worker[] };
+export type Team = { workers: Worker[]; takenFrom: string[] };
+export type MarkedCard = CardSummary & { nobodyCanTake: boolean };
+export type MarkedColumn = Omit<ColumnListing, "cards"> & { cards: MarkedCard[] };
 export type WorkerListing = Worker & { holds: CardSummary | null };
 export type WorkerDetails = WorkerListing & { canTake: CardSummary[] };
 
 export function canTake(worker: Worker, card: CardSummary): boolean {
   return card.holder === null && worker.takesFrom.includes(card.column) && worker.requiresTags.every((tag) => card.tags.includes(tag));
+}
+
+function nobodyCanTake(team: Team, card: CardSummary): boolean {
+  if (card.holder !== null || !team.takenFrom.includes(card.column)) return false;
+  return !team.workers.some((worker) => !worker.paused && canTake(worker, card));
+}
+
+export function markCards(team: Team, columns: ColumnListing[]): MarkedColumn[] {
+  return columns.map((column) => ({ ...column, cards: column.cards.map((card) => ({ ...card, nobodyCanTake: nobodyCanTake(team, card) })) }));
 }
 
 export function listWorker(worker: Worker, cards: CardSummary[]): WorkerListing {
@@ -104,7 +115,8 @@ export function loadTeam(board: Board): Team {
     }];
   });
   if (problems.length > 0) throw new Error(problems.join("\n"));
-  return { workers };
+  const takenFrom = [...jobs.values()].flatMap((job) => job.takes_from).concat(workers.flatMap((worker) => worker.takesFrom));
+  return { workers, takenFrom: [...new Set(takenFrom)] };
 }
 
 export function setPaused(board: Board, name: string, paused: boolean): Team {

@@ -1,7 +1,7 @@
-import type { Card, CardEdit, ColumnListing, NewCard } from "./board.ts";
+import type { Card, CardEdit, NewCard } from "./board.ts";
 import type { Schedule } from "./config.ts";
 import type { InboxEvent } from "./inbox.ts";
-import type { WorkerDetails, WorkerListing } from "./jobs.ts";
+import type { MarkedColumn, WorkerDetails, WorkerListing } from "./jobs.ts";
 import type { ScheduleChange } from "./schedules.ts";
 import type { ConversationMessage, SummarizedSession } from "./sessions.ts";
 import type { Timer } from "./timers.ts";
@@ -29,7 +29,7 @@ export type Requests = {
   };
   tasks: { message: {}; reply: { tasks: InboxEvent[]; timeoutMinutes: number } };
   cancel: { message: { eventId: number }; reply: {} };
-  board: { message: {}; reply: { columns: ColumnListing[] } };
+  board: { message: {}; reply: { columns: MarkedColumn[] } };
   card: { message: { id: number }; reply: { card: Card } };
   addCard: { message: { card: NewCard }; reply: { id: number } };
   editCard: { message: { edit: CardEdit }; reply: {} };
