@@ -1,22 +1,19 @@
 import checkbox from "@inquirer/checkbox";
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
-import { dirname, join, relative } from "node:path";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { runCommand } from "./client.ts";
-import { home, templateDir } from "./paths.ts";
+import { home } from "./paths.ts";
+import { copyToHome, templateFiles, templateText } from "./template.ts";
 
 type Change = { file: string; state: "missing" | "differs" };
 
 function changes(): Change[] {
-  return readdirSync(templateDir, { recursive: true, withFileTypes: true })
-    .filter((entry) => entry.isFile())
-    .map((entry) => relative(templateDir, join(entry.parentPath, entry.name)))
-    .sort()
-    .flatMap((file): Change[] => {
-      const homeFile = join(home, file);
-      if (!existsSync(homeFile)) return [{ file, state: "missing" }];
-      const same = readFileSync(homeFile).equals(readFileSync(join(templateDir, file)));
-      return same ? [] : [{ file, state: "differs" }];
-    });
+  return templateFiles().flatMap((file): Change[] => {
+    const homeFile = join(home, file);
+    if (!existsSync(homeFile)) return [{ file, state: "missing" }];
+    const same = readFileSync(homeFile).equals(templateText(file));
+    return same ? [] : [{ file, state: "differs" }];
+  });
 }
 
 await runCommand(async () => {
@@ -36,8 +33,7 @@ await runCommand(async () => {
     pageSize: 20,
   });
   for (const file of chosen) {
-    mkdirSync(dirname(join(home, file)), { recursive: true });
-    copyFileSync(join(templateDir, file), join(home, file));
+    copyToHome(file);
     console.log(`Updated ${file}`);
   }
   if (chosen.includes("config.toml")) console.log("Run mei reload to apply config.toml");
