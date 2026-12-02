@@ -6,10 +6,9 @@ const usage = `Usage:
   mei status
   mei reload
   mei reset --yes
-  mei job <schedule name>
   mei dream
   mei listen [--after <event number>]
-  mei schedule list|add|remove|enable|disable ...
+  mei schedule list|run|add|remove|enable|disable ...
   mei background add|watch|list|cancel ...
   mei config [get <key> | set <key> <value>]
   mei update
@@ -24,7 +23,7 @@ await runCommand(async () => {
     console.log(usage);
     return;
   }
-  if (!["chat", "history", "status", "reload", "reset", "job", "dream", "listen", "schedule", "background", "config", "update"].includes(command)) {
+  if (!["chat", "history", "status", "reload", "reset", "dream", "listen", "schedule", "background", "config", "update"].includes(command)) {
     throw new Error(`Unknown command "${command}"\n\n${usage}`);
   }
   if ((command === "status" || command === "dream") && process.argv.length > 3) throw new Error(`Usage: mei ${command}`);

@@ -211,8 +211,8 @@ A prompt file is plain text. mei replaces these placeholders before the run, and
 | `{{output}}` | the stdout of the schedule's command; only in a schedule that has one |
 
 ```sh
-npm run job -- standup          # run a schedule now
-npm run status                  # also lists each schedule with its next run
+npm run schedule -- run standup  # run a schedule now
+npm run status                   # also lists each schedule with its next run
 ```
 
 ### Managing schedules
@@ -229,7 +229,7 @@ npm run schedule -- remove standup      # delete its block; its script or prompt
 
 `remove`, `enable` and `disable` change the block in `config.toml` and apply it to the running daemon, the same as editing the file and running `mei reload`. An unknown name is reported, and an invalid `config.toml` is reported and left unchanged.
 
-A disabled schedule has `enabled = false` in its block. It never fires on its own, and runs it missed while disabled are not made up, but `npm run job -- <name>` still runs it. Enabling it again schedules its next run from then.
+A disabled schedule has `enabled = false` in its block. It never fires on its own, and runs it missed while disabled are not made up, but `npm run schedule -- run <name>` still runs it. Enabling it again schedules its next run from then.
 
 ## Background tasks
 
@@ -291,10 +291,9 @@ The daemon is the one long-lived process: it holds the message queue, fires sche
 | `npm run status` | list schedules, short-term memory and recent messages |
 | `npm run reload` | apply configuration changes without restarting |
 | `npm run reset -- --yes` | permanently clear memory, history, logs and the inbox |
-| `npm run job -- <schedule name>` | run a schedule now |
 | `npm run dream` | write the waiting summaries into memory now |
 | `npm run listen` | print the result of each scheduled run as it finishes |
-| `npm run schedule -- <list\|add\|remove\|enable\|disable>` | [manage schedules](#managing-schedules) |
+| `npm run schedule -- <list\|run\|add\|remove\|enable\|disable>` | [manage schedules](#managing-schedules) |
 | `npm run background -- <add\|watch\|list\|cancel>` | [run a task or watch a script in the background](#background-tasks) |
 | `npm run config -- [get <key> \| set <key> <value>]` | [change settings](#configuration) |
 | `npm run update` | [replace home files with newer ones from the template](#home) |
@@ -312,7 +311,7 @@ journalctl --user -u mei        # what the daemon printed
 
 `make install` runs `npm install`, then writes `~/.config/systemd/user/mei.service` and `~/.local/bin/mei` for this checkout, and starts the service (restarting it if it was already running). The service gets the `PATH` of the shell that ran `make install`, and mei can only use tools found on it. Run `make install` again after moving the checkout or changing where `node`, `git` and `pi-bolt` are installed.
 
-The `mei` subcommands talk to the running daemon over its Unix socket; they do not start another daemon. `mei chat` and `mei status` are the same clients as `npm run chat` and `npm run status`. `mei reset --yes` clears the daemon's memory, history, logs and inbox. `mei job <schedule name>`, `mei dream`, `mei listen [--after <event number>]`, `mei schedule ...` and `mei background ...` are also available. Run `mei --help` for usage.
+The `mei` subcommands talk to the running daemon over its Unix socket; they do not start another daemon. `mei chat` and `mei status` are the same clients as `npm run chat` and `npm run status`. `mei reset --yes` clears the daemon's memory, history, logs and inbox. `mei dream`, `mei listen [--after <event number>]`, `mei schedule ...` and `mei background ...` are also available. Run `mei --help` for usage.
 
 `make uninstall` stops the service and removes both files.
 
