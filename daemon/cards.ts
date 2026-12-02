@@ -9,6 +9,7 @@ const usage = `Usage:
   mei board comment <card> "<text>"
   mei board tag <card> <tag>...
   mei board untag <card> <tag>...
+  mei board move <card> <column>
 
 A card is its number, like 12 or #12. A new card goes to the first column unless --column names another.`;
 
@@ -39,6 +40,8 @@ function changed(change: CardChange): string {
       return `added tags ${change.tags.join(", ")}`;
     case "untagged":
       return `removed tags ${change.tags.join(", ")}`;
+    case "moved":
+      return `moved from ${change.from} to ${change.to}`;
   }
 }
 
@@ -90,6 +93,11 @@ await runCommand(async () => {
     const [card, ...tags] = args;
     await request({ type: "editCard", edit: { action, id: cardId(card), tags } });
     console.log(`${action === "tag" ? "Tagged" : "Untagged"} #${cardId(card)}`);
+    return;
+  }
+  if (action === "move" && args.length === 2) {
+    await request({ type: "editCard", edit: { action, id: cardId(args[0]), column: args[1] } });
+    console.log(`Moved #${cardId(args[0])} to ${args[1]}`);
     return;
   }
   throw new Error(usage);

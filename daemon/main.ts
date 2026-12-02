@@ -236,7 +236,7 @@ await runCommand(async () => {
     card: ({ id }) => ({ card: getCard(db, id) }),
     addCard: ({ card }) => ({ id: addCard(db, board, card, "user", Date.now()) }),
     editCard: ({ edit }) => {
-      editCard(db, edit, "user", Date.now());
+      editCard(db, board, edit, "user", Date.now());
       return {};
     },
     status: () => ({

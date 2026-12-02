@@ -60,7 +60,8 @@ export function loadBoard(path: string): Board {
 export type CardChange =
   | { type: "created"; column: string; title: string; description: string; tags: string[] }
   | { type: "commented"; text: string }
-  | { type: "tagged" | "untagged"; tags: string[] };
+  | { type: "tagged" | "untagged"; tags: string[] }
+  | { type: "moved"; from: string; to: string };
 
 export type HistoryEntry = { at: number; actor: string; change: CardChange };
 export type CardSummary = { id: number; title: string; column: string; tags: string[]; holder: string | null };
@@ -69,7 +70,8 @@ export type ColumnListing = Column & { cards: CardSummary[] };
 export type NewCard = { title: string; description: string; tags: string[]; column?: string };
 export type CardEdit =
   | { action: "comment"; id: number; text: string }
-  | { action: "tag" | "untag"; id: number; tags: string[] };
+  | { action: "tag" | "untag"; id: number; tags: string[] }
+  | { action: "move"; id: number; column: string };
 
 function inTransaction<T>(db: DatabaseSync, work: () => T): T {
   db.exec("BEGIN IMMEDIATE");
@@ -122,7 +124,7 @@ function existing(db: DatabaseSync, id: number): CardSummary {
   return card;
 }
 
-function change(db: DatabaseSync, card: CardSummary, edit: CardEdit): CardChange {
+function change(db: DatabaseSync, board: Board, card: CardSummary, edit: CardEdit): CardChange {
   switch (edit.action) {
     case "comment":
       return { type: "commented", text: edit.text };
@@ -138,13 +140,20 @@ function change(db: DatabaseSync, card: CardSummary, edit: CardEdit): CardChange
       for (const tag of tags) db.prepare("DELETE FROM card_tags WHERE card_id = ? AND tag = ?").run(card.id, tag);
       return { type: "untagged", tags };
     }
+    case "move": {
+      const to = columnNamed(board, edit.column).name;
+      if (card.holder !== null) throw new Error(`#${card.id} is held by ${card.holder}; it can't be moved until they finish`);
+      if (to === card.column) throw new Error(`#${card.id} is already in ${to}`);
+      db.prepare("UPDATE cards SET column_name = ? WHERE id = ?").run(to, card.id);
+      return { type: "moved", from: card.column, to };
+    }
   }
 }
 
-export function editCard(db: DatabaseSync, edit: CardEdit, actor: string, now: number): void {
+export function editCard(db: DatabaseSync, board: Board, edit: CardEdit, actor: string, now: number): void {
   inTransaction(db, () => {
     const card = existing(db, edit.id);
-    record(db, edit.id, actor, change(db, card, edit), now);
+    record(db, edit.id, actor, change(db, board, card, edit), now);
   });
 }
 
