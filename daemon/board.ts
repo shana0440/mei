@@ -39,20 +39,24 @@ const boardFile = z.strictObject({
 export type Board = z.output<typeof boardFile>;
 export type Column = Board["columns"][number];
 
-export function loadBoard(path: string): Board {
+export function loadToml<Schema extends z.ZodType>(path: string, schema: Schema): z.output<Schema> {
   let data: unknown;
   try {
     data = parse(readFileSync(path, "utf8"));
   } catch (error) {
     throw new Error(`${path}: ${(error as Error).message}`);
   }
-  const result = boardFile.safeParse(data);
+  const result = schema.safeParse(data);
   if (result.success) return result.data;
   throw new Error(result.error.issues.map((issue) => {
     const where = issue.path.join(".");
     if (issue.code === "unrecognized_keys") return `${path}: ${where && `${where}: `}unknown key ${issue.keys.join(", ")}`;
     return `${path}: ${where} ${issue.message}`;
   }).join("\n"));
+}
+
+export function loadBoard(path: string): Board {
+  return loadToml(path, boardFile);
 }
 
 export type CardChange =
