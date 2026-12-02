@@ -1,3 +1,4 @@
+import type { Card, CardEdit, ColumnListing, NewCard } from "./board.ts";
 import type { Schedule } from "./config.ts";
 import type { InboxEvent } from "./inbox.ts";
 import type { ScheduleChange } from "./schedules.ts";
@@ -27,6 +28,10 @@ export type Requests = {
   };
   tasks: { message: {}; reply: { tasks: InboxEvent[]; timeoutMinutes: number } };
   cancel: { message: { eventId: number }; reply: {} };
+  board: { message: {}; reply: { columns: ColumnListing[] } };
+  card: { message: { id: number }; reply: { card: Card } };
+  addCard: { message: { card: NewCard }; reply: { id: number } };
+  editCard: { message: { edit: CardEdit }; reply: {} };
 };
 
 export type RequestType = keyof Requests;

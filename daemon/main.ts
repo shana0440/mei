@@ -2,6 +2,7 @@ import { EventEmitter, once } from "node:events";
 import { randomUUID } from "node:crypto";
 import { mkdirSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
+import { addCard, checkCardsFit, editCard, getCard, listBoard, loadBoard } from "./board.ts";
 import { runCommand } from "./client.ts";
 import { loadConfig } from "./config.ts";
 import type { Config } from "./config.ts";
@@ -18,7 +19,7 @@ import {
   takingOverScript,
 } from "./inbox.ts";
 import type { BackgroundTask, InboxEvent } from "./inbox.ts";
-import { chatSessionsDir, configPath, dbPath, home, logsDir, memoryDir, notebooksDir, socketPath } from "./paths.ts";
+import { boardPath, chatSessionsDir, configPath, dbPath, home, logsDir, memoryDir, notebooksDir, socketPath } from "./paths.ts";
 import { run } from "./runner.ts";
 import { maxScriptAttempts } from "./script.ts";
 import type { ScriptTask } from "./script.ts";
@@ -45,6 +46,12 @@ await runCommand(async () => {
   let config = loadConfig(configPath);
   mkdirSync(logsDir, { recursive: true });
   const db = openDb(dbPath);
+  const readBoard = () => {
+    const next = loadBoard(boardPath);
+    checkCardsFit(db, next, boardPath);
+    return next;
+  };
+  let board = readBoard();
   const progress = new EventEmitter();
   const deps: Deps = {
     db,
@@ -170,7 +177,9 @@ await runCommand(async () => {
       return {};
     },
     reload: () => {
-      apply(loadConfig(configPath));
+      const next = { config: loadConfig(configPath), board: readBoard() };
+      apply(next.config);
+      board = next.board;
       return {};
     },
     schedules: () => {
@@ -221,6 +230,13 @@ await runCommand(async () => {
         progress.emit(`finished:${event.id}`, { ...event, error: "Cleared by memory reset" });
       }
       rearm();
+      return {};
+    },
+    board: () => ({ columns: listBoard(db, board) }),
+    card: ({ id }) => ({ card: getCard(db, id) }),
+    addCard: ({ card }) => ({ id: addCard(db, board, card, "user", Date.now()) }),
+    editCard: ({ edit }) => {
+      editCard(db, board, edit, "user", Date.now());
       return {};
     },
     status: () => ({

@@ -12,6 +12,7 @@
     "listen": "node daemon/listen.ts",
     "schedule": "node daemon/schedule.ts",
     "background": "node daemon/background.ts",
+    "board": "node daemon/cards.ts",
     "update": "node daemon/update.ts",
     "config": "node daemon/configure.ts"
   },

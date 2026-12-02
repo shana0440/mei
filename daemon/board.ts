@@ -1,0 +1,206 @@
+import { readFileSync } from "node:fs";
+import type { DatabaseSync } from "node:sqlite";
+import { parse } from "smol-toml";
+import { z } from "zod";
+
+const missingOr = (message: string) => ({ error: ({ input }: { input: unknown }) => (input === undefined ? "is missing" : message) });
+const text = z.string(missingOr("must be a string"));
+
+const column = z.strictObject({
+  description: text,
+  moves_to: z.array(text, { error: "must be a list of column names" }).default([]),
+}, missingOr("must be written as a table"));
+
+const boardFile = z.strictObject({
+  attention: text,
+  waiting_for_user: text,
+  columns: z.record(z.string(), column, missingOr("must be written as [columns.<name>]")),
+}).superRefine(({ attention, waiting_for_user, columns }, ctx) => {
+  const names = Object.keys(columns);
+  if (names.length === 0) ctx.addIssue({ code: "custom", path: ["columns"], message: "define at least one column as [columns.<name>]" });
+  for (const [key, name] of Object.entries({ attention, waiting_for_user })) {
+    if (!names.includes(name)) ctx.addIssue({ code: "custom", path: [key], message: `"${name}" is not a column` });
+  }
+  for (const [name, { moves_to }] of Object.entries(columns)) {
+    for (const target of moves_to.filter((target) => !names.includes(target))) {
+      ctx.addIssue({ code: "custom", path: ["columns", name, "moves_to"], message: `"${target}" is not a column` });
+    }
+  }
+}).transform(({ attention, waiting_for_user, columns }) => ({
+  attention,
+  waitingForUser: waiting_for_user,
+  columns: Object.entries(columns).map(([name, { description, moves_to }]) => ({
+    name,
+    description,
+    movesTo: moves_to,
+  })),
+}));
+
+export type Board = z.output<typeof boardFile>;
+export type Column = Board["columns"][number];
+
+export function loadBoard(path: string): Board {
+  let data: unknown;
+  try {
+    data = parse(readFileSync(path, "utf8"));
+  } catch (error) {
+    throw new Error(`${path}: ${(error as Error).message}`);
+  }
+  const result = boardFile.safeParse(data);
+  if (result.success) return result.data;
+  throw new Error(result.error.issues.map((issue) => {
+    const where = issue.path.join(".");
+    if (issue.code === "unrecognized_keys") return `${path}: ${where && `${where}: `}unknown key ${issue.keys.join(", ")}`;
+    return `${path}: ${where} ${issue.message}`;
+  }).join("\n"));
+}
+
+export type CardChange =
+  | { type: "created"; column: string; title: string; description: string; tags: string[] }
+  | { type: "commented"; text: string }
+  | { type: "tagged" | "untagged"; tags: string[] }
+  | { type: "moved"; from: string; to: string }
+  | { type: "claimed" }
+  | { type: "finished"; from: string; to: string; summary: string };
+
+export type HistoryEntry = { at: number; actor: string; change: CardChange };
+export type CardSummary = { id: number; title: string; column: string; tags: string[]; holder: string | null };
+export type Card = CardSummary & { description: string; createdAt: number; history: HistoryEntry[] };
+export type ColumnListing = Column & { cards: CardSummary[] };
+export type NewCard = { title: string; description: string; tags: string[]; column?: string };
+export type CardEdit =
+  | { action: "comment"; id: number; text: string }
+  | { action: "tag" | "untag"; id: number; tags: string[] }
+  | { action: "move"; id: number; column: string };
+
+function inTransaction<T>(db: DatabaseSync, work: () => T): T {
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    const result = work();
+    db.exec("COMMIT");
+    return result;
+  } catch (error) {
+    db.exec("ROLLBACK");
+    throw error;
+  }
+}
+
+function record(db: DatabaseSync, id: number, actor: string, change: CardChange, now: number): void {
+  db.prepare("INSERT INTO card_history (card_id, at, actor, change) VALUES (?, ?, ?, ?)").run(id, now, actor, JSON.stringify(change));
+}
+
+function addTags(db: DatabaseSync, id: number, tags: string[]): string[] {
+  const added = [...new Set(tags)].sort();
+  for (const tag of added) db.prepare("INSERT INTO card_tags (card_id, tag) VALUES (?, ?)").run(id, tag);
+  return added;
+}
+
+function columnNamed(board: Board, name: string): Column {
+  const column = board.columns.find((candidate) => candidate.name === name);
+  if (!column) throw new Error(`"${name}" is not a column; the columns are ${board.columns.map((column) => column.name).join(", ")}`);
+  return column;
+}
+
+function tagsOf(db: DatabaseSync, id: number): string[] {
+  return db.prepare("SELECT tag FROM card_tags WHERE card_id = ? ORDER BY tag").all(id).map(({ tag }) => String(tag));
+}
+
+const selectCards = "SELECT id, title, column_name AS column, holder FROM cards";
+
+function summaries(db: DatabaseSync, where: string, ...params: (string | number)[]): CardSummary[] {
+  return db.prepare(`${selectCards} ${where}`).all(...params)
+    .map((row) => ({ ...row, tags: tagsOf(db, Number(row.id)) }) as CardSummary);
+}
+
+export function addCard(db: DatabaseSync, board: Board, card: NewCard, actor: string, now: number): number {
+  const column = columnNamed(board, card.column ?? board.columns[0].name).name;
+  return inTransaction(db, () => {
+    const id = Number(db.prepare("INSERT INTO cards (title, description, column_name, created_at) VALUES (?, ?, ?, ?)")
+      .run(card.title, card.description, column, now).lastInsertRowid);
+    const tags = addTags(db, id, card.tags);
+    record(db, id, actor, { type: "created", column, title: card.title, description: card.description, tags }, now);
+    return id;
+  });
+}
+
+function existing(db: DatabaseSync, id: number): CardSummary {
+  const [card] = summaries(db, "WHERE id = ?", id);
+  if (!card) throw new Error(`No card is numbered ${id}`);
+  return card;
+}
+
+function change(db: DatabaseSync, board: Board, card: CardSummary, edit: CardEdit): CardChange {
+  switch (edit.action) {
+    case "comment":
+      return { type: "commented", text: edit.text };
+    case "tag": {
+      const tags = addTags(db, card.id, edit.tags.filter((tag) => !card.tags.includes(tag)));
+      if (tags.length === 0) throw new Error(`#${card.id} already has ${edit.tags.join(", ")}`);
+      return { type: "tagged", tags };
+    }
+    case "untag": {
+      const tags = [...new Set(edit.tags)].filter((tag) => card.tags.includes(tag)).sort();
+      if (tags.length === 0) throw new Error(`#${card.id} has none of ${edit.tags.join(", ")}`);
+      for (const tag of tags) db.prepare("DELETE FROM card_tags WHERE card_id = ? AND tag = ?").run(card.id, tag);
+      return { type: "untagged", tags };
+    }
+    case "move": {
+      const to = columnNamed(board, edit.column).name;
+      if (card.holder !== null) throw new Error(`#${card.id} is held by ${card.holder}; it can't be moved until they finish`);
+      if (to === card.column) throw new Error(`#${card.id} is already in ${to}`);
+      db.prepare("UPDATE cards SET column_name = ? WHERE id = ?").run(to, card.id);
+      return { type: "moved", from: card.column, to };
+    }
+  }
+}
+
+export function editCard(db: DatabaseSync, board: Board, edit: CardEdit, actor: string, now: number): void {
+  inTransaction(db, () => {
+    const card = existing(db, edit.id);
+    record(db, edit.id, actor, change(db, board, card, edit), now);
+  });
+}
+
+export function claimCard(db: DatabaseSync, id: number, worker: string, now: number): void {
+  inTransaction(db, () => {
+    const card = existing(db, id);
+    if (card.holder !== null) throw new Error(`#${id} is held by ${card.holder}`);
+    const [held] = summaries(db, "WHERE holder = ?", worker);
+    if (held) throw new Error(`${worker} already holds #${held.id}`);
+    db.prepare("UPDATE cards SET holder = ? WHERE id = ?").run(worker, id);
+    record(db, id, worker, { type: "claimed" }, now);
+  });
+}
+
+export function finishCard(db: DatabaseSync, board: Board, id: number, worker: string, to: string, summary: string, now: number): void {
+  inTransaction(db, () => {
+    const card = existing(db, id);
+    if (card.holder !== worker) throw new Error(`#${id} is not held by ${worker}`);
+    const { movesTo } = columnNamed(board, card.column);
+    if (!movesTo.includes(to)) {
+      throw new Error(`#${id} can't move from ${card.column} to ${to}; it can move to ${movesTo.join(", ") || "no other column"}`);
+    }
+    db.prepare("UPDATE cards SET column_name = ?, holder = NULL WHERE id = ?").run(to, id);
+    record(db, id, worker, { type: "finished", from: card.column, to, summary }, now);
+  });
+}
+
+export function listBoard(db: DatabaseSync, board: Board): ColumnListing[] {
+  return board.columns.map((column) => ({ ...column, cards: summaries(db, "WHERE column_name = ? ORDER BY id", column.name) }));
+}
+
+export function getCard(db: DatabaseSync, id: number): Card {
+  const summary = existing(db, id);
+  const { description, createdAt } = db.prepare("SELECT description, created_at AS createdAt FROM cards WHERE id = ?").get(id) as
+    { description: string; createdAt: number };
+  const history = db.prepare("SELECT at, actor, change FROM card_history WHERE card_id = ? ORDER BY id").all(id)
+    .map(({ at, actor, change }) => ({ at, actor, change: JSON.parse(String(change)) }) as HistoryEntry);
+  return { ...summary, description, createdAt, history };
+}
+
+export function checkCardsFit(db: DatabaseSync, board: Board, path: string): void {
+  const names = board.columns.map((column) => column.name);
+  const stranded = summaries(db, "ORDER BY id").filter((card) => !names.includes(card.column));
+  if (stranded.length === 0) return;
+  throw new Error(stranded.map((card) => `${path}: column "${card.column}" is gone but card #${card.id} is in it`).join("\n"));
+}

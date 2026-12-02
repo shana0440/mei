@@ -69,6 +69,7 @@ Everything that belongs to your mei is in one directory, `~/.local/share/mei`. S
 | `CHARACTER.md` | the default character: how the voice rewrites answers, in what language, tone and style |
 | `PROJECTS.md` | the locations on your machine and what each is for |
 | `config.toml` | settings |
+| `board.toml` | the columns of the [task board](#task-board) |
 | `prompts/` | `summarize.md`, `dream.md` and the prompts of your own schedules |
 | `memory/` | what mei remembers about you and your unfinished tasks |
 | `notebooks/` | what mei wrote down during a conversation, to look up what it does not remember |
@@ -95,7 +96,7 @@ mei config set character.file characters/pirate.md
 
 Both `mei config` and `set` check the result the same way the daemon does before saving it, and reload the daemon if it is running. When the check fails, `mei config` offers to reopen your draft, and `set` changes nothing. `set` keeps the rest of the file and its comments as they are; a value is read as TOML when it is one (`true`, `45`, `"quoted"`) and as text otherwise. Schedules are changed with `mei schedule` or in the editor. `mei config` also works while the daemon is stopped, which is how to fix a config that keeps it from starting.
 
-If you edit `config.toml` yourself, run `mei reload` (or `npm run reload`) to apply the changes without restarting the daemon. Invalid configuration reports an error and leaves the current settings and timers unchanged.
+If you edit `config.toml` or `board.toml` yourself, run `mei reload` (or `npm run reload`) to apply the changes without restarting the daemon. Invalid configuration reports an error and leaves the current settings and timers unchanged.
 
 Reload updates roles, models, character settings, idle timeouts, the dream time, the background timeout and schedules. Unchanged schedule times are preserved; changed intervals start from the reload time. Active idle timers are adjusted to the new timeout. Work already running finishes with its original settings; queued work uses the new settings. Already queued scheduled runs keep their original schedule payload.
 
@@ -258,6 +259,36 @@ When the script ends, successfully or not, mei resumes the session that started 
 
 A watched script outlives the daemon: under the systemd service it runs in a scope of its own, so restarting mei does not stop it, and the daemon finds it again when it starts. A script that died without an exit status, such as in a reboot, is reported to the agent as stopped.
 
+## Task board
+
+The task board holds work as cards. A card has a title, a description, tags, comments, a column and a history of every change made to it. Tags are the only grouping: `project/mei` is just a tag.
+
+The columns are in `board.toml` in the home:
+
+```toml
+attention = "ATTENTION"        # where a card goes when a worker's turn went wrong
+waiting_for_user = "WAITING"   # where a worker puts a question for you
+
+[columns.TODO]                 # one table per column, in the order mei board shows them
+description = "Cards ready for a worker."
+moves_to = ["DOING"]           # the columns a worker may move a card to from here; left out means none
+```
+
+`attention` and `waiting_for_user` must name columns, and so must every `moves_to`. Run `mei reload` after editing; an invalid board, or one that drops a column that still has cards, is reported and the old board stays in use.
+
+```sh
+mei board                                   # the columns and their cards
+mei board show 12                           # one card, with its comments and history
+mei board add "Fix login" --description "..." --tag project/mei --tag bug   # to the first column, or --column <name>
+mei board comment 12 "Seen with plus signs in the address"
+mei board tag 12 ready-for-agent            # untag removes tags
+mei board move 12 DONE
+```
+
+You can move a card to any column, except a card a worker holds. A worker holds one card at a time, a card has one holder at a time, and the worker releases it by finishing it into a column its column `moves_to`, with a summary for whoever comes next. Every change, with who made it and when, is in `mei board show`.
+
+`mei board` and `mei board show` print JSON with `--json`, for programs such as a board UI.
+
 ## Receiving results
 
 A program receives the result of each scheduled run and background task as it finishes by subscribing to the daemon. `npm run listen` is such a subscriber: it prints every result as one JSON line, with the answer in `result`, or the reason in `error` when the run failed. When a background task starts, it also prints a line with `"status":"running"`, so a program can show what is running; the result of that task comes later on a line of its own.
@@ -295,6 +326,7 @@ The daemon is the one long-lived process: it holds the message queue, fires sche
 | `npm run listen` | print the result of each scheduled run as it finishes |
 | `npm run schedule -- <list\|run\|add\|remove\|enable\|disable>` | [manage schedules](#managing-schedules) |
 | `npm run background -- <add\|watch\|list\|cancel>` | [run a task or watch a script in the background](#background-tasks) |
+| `npm run board -- [show\|add\|comment\|tag\|untag\|move]` | [use the task board](#task-board) |
 | `npm run config -- [get <key> \| set <key> <value>]` | [change settings](#configuration) |
 | `npm run update` | [replace home files with newer ones from the template](#home) |
 
@@ -311,7 +343,7 @@ journalctl --user -u mei        # what the daemon printed
 
 `make install` runs `npm install`, then writes `~/.config/systemd/user/mei.service` and `~/.local/bin/mei` for this checkout, and starts the service (restarting it if it was already running). The service gets the `PATH` of the shell that ran `make install`, and mei can only use tools found on it. Run `make install` again after moving the checkout or changing where `node`, `git` and `pi-bolt` are installed.
 
-The `mei` subcommands talk to the running daemon over its Unix socket; they do not start another daemon. `mei chat` and `mei status` are the same clients as `npm run chat` and `npm run status`. `mei memory reset --yes` clears memory and conversations, as described under [Reset memory](#reset-memory). `mei dream`, `mei listen [--after <event number>]`, `mei schedule ...` and `mei background ...` are also available. Run `mei --help` for usage.
+The `mei` subcommands talk to the running daemon over its Unix socket; they do not start another daemon. `mei chat` and `mei status` are the same clients as `npm run chat` and `npm run status`. `mei memory reset --yes` clears memory and conversations, as described under [Reset memory](#reset-memory). `mei dream`, `mei listen [--after <event number>]`, `mei schedule ...`, `mei background ...` and `mei board ...` are also available. Run `mei --help` for usage.
 
 `make uninstall` stops the service and removes both files.
 
