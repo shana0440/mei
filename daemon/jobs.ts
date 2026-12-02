@@ -1,0 +1,131 @@
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { basename, join } from "node:path";
+import { isDeepStrictEqual } from "node:util";
+import { parse } from "smol-toml";
+import { z } from "zod";
+import { loadToml, missingOr, text } from "./board.ts";
+import type { Board, CardSummary, ColumnListing } from "./board.ts";
+import { jobsDir, workersDir } from "./paths.ts";
+
+const model = text.min(1, { error: "must name a model as provider/id" });
+const columns = z.array(text, { error: "must be a list of column names" });
+const tags = z.array(text, { error: "must be a list of tags" });
+
+const jobFile = z.strictObject({
+  model,
+  takes_from: columns,
+  requires_tags: tags.default([]),
+  instructions: text.default(""),
+});
+
+const workerFile = z.strictObject({
+  job: text,
+  model: model.optional(),
+  takes_from: columns.optional(),
+  requires_tags: tags.optional(),
+  instructions: text.default(""),
+  paused: z.boolean({ error: "must be true or false" }).default(false),
+});
+
+export type Worker = {
+  name: string;
+  job: string;
+  model: string;
+  takesFrom: string[];
+  requiresTags: string[];
+  instructions: string;
+  paused: boolean;
+};
+
+export type Team = { workers: Worker[]; takenFrom: string[] };
+export type MarkedCard = CardSummary & { nobodyCanTake: boolean };
+export type MarkedColumn = Omit<ColumnListing, "cards"> & { cards: MarkedCard[] };
+export type WorkerListing = Worker & { holds: CardSummary | null };
+export type WorkerDetails = WorkerListing & { canTake: CardSummary[] };
+
+export function canTake(worker: Worker, card: CardSummary): boolean {
+  return !worker.paused && card.holder === null && worker.takesFrom.includes(card.column) && worker.requiresTags.every((tag) => card.tags.includes(tag));
+}
+
+function nobodyCanTake(team: Team, card: CardSummary): boolean {
+  if (card.holder !== null || !team.takenFrom.includes(card.column)) return false;
+  return !team.workers.some((worker) => canTake(worker, card));
+}
+
+export function markCards(team: Team, columns: ColumnListing[]): MarkedColumn[] {
+  return columns.map((column) => ({ ...column, cards: column.cards.map((card) => ({ ...card, nobodyCanTake: nobodyCanTake(team, card) })) }));
+}
+
+export function listWorker(worker: Worker, cards: CardSummary[]): WorkerListing {
+  return { ...worker, holds: cards.find((card) => card.holder === worker.name) ?? null };
+}
+
+function tomlFiles(dir: string): string[] {
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir).filter((file) => file.endsWith(".toml")).sort().map((file) => join(dir, file));
+}
+
+function nameOf(path: string): string {
+  return basename(path, ".toml");
+}
+
+function columnProblems(board: Board, takesFrom: string[], path: string): string[] {
+  return takesFrom.flatMap((name) => {
+    const column = board.columns.find((candidate) => candidate.name === name);
+    if (!column) return [`${path}: takes_from "${name}" is not a column`];
+    if (column.movesTo.length === 1) return [];
+    const moves = column.movesTo.join(", ") || "no column";
+    return [`${path}: takes_from "${name}" moves to ${moves}; a column workers take from must move to exactly one, where taking a card puts it`];
+  });
+}
+
+export function loadTeam(board: Board): Team {
+  const problems: string[] = [];
+  const attempt = <T>(load: () => T): T | undefined => {
+    try {
+      return load();
+    } catch (error) {
+      problems.push((error as Error).message);
+      return undefined;
+    }
+  };
+  const jobs = new Map(tomlFiles(jobsDir).map((path) => {
+    const job = attempt(() => loadToml(path, jobFile));
+    if (job) problems.push(...columnProblems(board, job.takes_from, path));
+    return [nameOf(path), job] as const;
+  }));
+  const workers = tomlFiles(workersDir).flatMap((path): Worker[] => {
+    const worker = attempt(() => loadToml(path, workerFile));
+    if (!worker) return [];
+    if (!jobs.has(worker.job)) problems.push(`${path}: job "${worker.job}" is not defined in ${jobsDir}`);
+    const job = jobs.get(worker.job);
+    if (!job) return [];
+    if (worker.takes_from) problems.push(...columnProblems(board, worker.takes_from, path));
+    return [{
+      name: nameOf(path),
+      job: worker.job,
+      model: worker.model ?? job.model,
+      takesFrom: worker.takes_from ?? job.takes_from,
+      requiresTags: worker.requires_tags ?? job.requires_tags,
+      instructions: [job.instructions, worker.instructions].map((part) => part.trim()).filter(Boolean).join("\n\n"),
+      paused: worker.paused,
+    }];
+  });
+  if (problems.length > 0) throw new Error(problems.join("\n"));
+  const takenFrom = [...jobs.values()].flatMap((job) => job?.takes_from ?? []).concat(workers.flatMap((worker) => worker.takesFrom));
+  return { workers, takenFrom: [...new Set(takenFrom)] };
+}
+
+export function setPaused(board: Board, name: string, paused: boolean): Team {
+  if (!loadTeam(board).workers.some((worker) => worker.name === name)) throw new Error(`No worker is named "${name}"`);
+  const path = join(workersDir, `${name}.toml`);
+  const text = readFileSync(path, "utf8");
+  const kept = text.split("\n").filter((line) => !/^\s*paused\s*=/.test(line)).join("\n").replace(/\n*$/, "\n");
+  const edited = paused ? `${kept}paused = true\n` : kept;
+  const { paused: _, ...settings } = parse(text);
+  if (!isDeepStrictEqual({ ...parse(edited) }, paused ? { ...settings, paused } : settings)) {
+    throw new Error(`Could not change ${path} safely; set paused = ${paused} in it by hand and run mei reload`);
+  }
+  writeFileSync(path, edited);
+  return loadTeam(board);
+}

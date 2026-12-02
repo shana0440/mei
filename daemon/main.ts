@@ -7,6 +7,7 @@ import { runCommand } from "./client.ts";
 import { loadConfig } from "./config.ts";
 import type { Config } from "./config.ts";
 import { openDb } from "./db.ts";
+import { canTake, listWorker, loadTeam, markCards, setPaused } from "./jobs.ts";
 import {
   addEvent,
   backgroundTasks,
@@ -49,9 +50,10 @@ await runCommand(async () => {
   const readBoard = () => {
     const next = loadBoard(boardPath);
     checkCardsFit(db, next, boardPath);
-    return next;
+    return { board: next, team: loadTeam(next) };
   };
-  let board = readBoard();
+  let { board, team } = readBoard();
+  const cards = () => listBoard(db, board).flatMap((column) => column.cards).sort((a, b) => a.id - b.id);
   const progress = new EventEmitter();
   const deps: Deps = {
     db,
@@ -179,9 +181,9 @@ await runCommand(async () => {
       return {};
     },
     reload: () => {
-      const next = { config: loadConfig(configPath), board: readBoard() };
+      const next = { config: loadConfig(configPath), ...readBoard() };
       apply(next.config);
-      board = next.board;
+      ({ board, team } = next);
       return {};
     },
     schedules: () => {
@@ -234,11 +236,25 @@ await runCommand(async () => {
       rearm();
       return {};
     },
-    board: () => ({ columns: listBoard(db, board) }),
+    board: () => ({ columns: markCards(team, listBoard(db, board)) }),
     card: ({ id }) => ({ card: getCard(db, id) }),
     addCard: ({ card }) => ({ id: addCard(db, board, card, "user", Date.now()) }),
     editCard: ({ edit }) => {
       editCard(db, board, edit, "user", Date.now());
+      return {};
+    },
+    workers: () => {
+      const all = cards();
+      return { workers: team.workers.map((worker) => listWorker(worker, all)) };
+    },
+    worker: ({ name }) => {
+      const worker = team.workers.find((candidate) => candidate.name === name);
+      if (!worker) throw new Error(`No worker is named "${name}"`);
+      const all = cards();
+      return { worker: { ...listWorker(worker, all), canTake: all.filter((card) => canTake(worker, card)) } };
+    },
+    pauseWorker: ({ name, paused }) => {
+      team = setPaused(board, name, paused);
       return {};
     },
     status: () => ({
