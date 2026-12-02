@@ -1,6 +1,7 @@
 import { parseArgs } from "node:util";
 import { request, runCommand } from "./client.ts";
-import type { Card, CardChange } from "./board.ts";
+import type { CardChange } from "./card.ts";
+import type { CardDetails } from "./dispatcher.ts";
 import type { MarkedCard, MarkedColumn } from "./jobs.ts";
 
 const usage = `Usage:
@@ -52,7 +53,7 @@ function changed(change: CardChange): string {
   }
 }
 
-function printCard(card: Card): void {
+function printCard(card: CardDetails): void {
   console.log(`#${card.id}  ${card.title}`);
   const facts = [`column ${card.column}`, card.tags.length ? `tags ${card.tags.join(", ")}` : "", card.holder ? `held by ${card.holder}` : ""];
   console.log(facts.filter(Boolean).join("  ·  "));

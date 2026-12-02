@@ -4,7 +4,8 @@ import { isDeepStrictEqual } from "node:util";
 import { parse } from "smol-toml";
 import { z } from "zod";
 import { loadToml, missingOr, text } from "./board.ts";
-import type { BoardSettings, CardSummary, ColumnListing } from "./board.ts";
+import type { BoardSettings } from "./board.ts";
+import type { CardSummary, ColumnListing } from "./dispatcher.ts";
 import { jobsDir, workersDir } from "./paths.ts";
 
 const model = text.min(1, { error: "must name a model as provider/id" });

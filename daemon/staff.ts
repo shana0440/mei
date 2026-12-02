@@ -1,6 +1,6 @@
 import { parseArgs } from "node:util";
 import { request, runCommand } from "./client.ts";
-import type { CardSummary } from "./board.ts";
+import type { CardSummary } from "./dispatcher.ts";
 import type { WorkerDetails, WorkerListing } from "./jobs.ts";
 
 const usage = `Usage:

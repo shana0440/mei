@@ -82,22 +82,38 @@ const migrations = [
    )`,
   `ALTER TABLE sessions DROP COLUMN last_event_id;
    ALTER TABLE sessions DROP COLUMN last_active_at`,
-  `CREATE TABLE worker_turns (
+  `CREATE TABLE card_columns (
+     card_id INTEGER PRIMARY KEY REFERENCES cards (id),
+     column_name TEXT NOT NULL
+   );
+   INSERT INTO card_columns (card_id, column_name) SELECT id, column_name FROM cards;
+   CREATE TABLE claims (
      id INTEGER PRIMARY KEY,
      card_id INTEGER NOT NULL REFERENCES cards (id),
      worker TEXT NOT NULL,
      session_id TEXT NOT NULL,
      token TEXT UNIQUE NOT NULL,
-     finish_to TEXT,
-     finish_summary TEXT,
-     finished_at INTEGER
+     handoff_to TEXT,
+     handoff_summary TEXT,
+     released_at INTEGER
    );
-   CREATE TABLE worker_runs (
+   CREATE UNIQUE INDEX one_claim_per_card ON claims (card_id) WHERE released_at IS NULL;
+   CREATE UNIQUE INDEX one_claim_per_worker ON claims (worker) WHERE released_at IS NULL;
+   CREATE TABLE claim_runs (
      id INTEGER PRIMARY KEY,
-     turn_id INTEGER NOT NULL REFERENCES worker_turns (id),
+     claim_id INTEGER NOT NULL REFERENCES claims (id),
      started_at INTEGER NOT NULL,
      error TEXT
-   )`,
+   );
+   CREATE TABLE cards_without_placement (
+     id INTEGER PRIMARY KEY,
+     title TEXT NOT NULL,
+     description TEXT NOT NULL,
+     created_at INTEGER NOT NULL
+   );
+   INSERT INTO cards_without_placement SELECT id, title, description, created_at FROM cards;
+   DROP TABLE cards;
+   ALTER TABLE cards_without_placement RENAME TO cards`,
 ];
 
 export function openDb(path: string): DatabaseSync {
@@ -120,4 +136,16 @@ export function openDb(path: string): DatabaseSync {
   });
   db.exec("PRAGMA foreign_keys = ON");
   return db;
+}
+
+export function inTransaction<T>(db: DatabaseSync, work: () => T): T {
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    const result = work();
+    db.exec("COMMIT");
+    return result;
+  } catch (error) {
+    db.exec("ROLLBACK");
+    throw error;
+  }
 }

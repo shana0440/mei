@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { Board, loadBoard } from "./board.ts";
+import { Dispatcher } from "./dispatcher.ts";
 import { runCommand } from "./client.ts";
 import { loadConfig } from "./config.ts";
 import type { Config } from "./config.ts";
@@ -51,7 +52,8 @@ await runCommand(async () => {
   const board = new Board(db, loadBoard(boardPath));
   board.checkFits(board.settings, boardPath);
   let team = loadTeam(board.settings);
-  const turns = startTurns(board, () => team);
+  const dispatcher = new Dispatcher(db, board);
+  const turns = startTurns(dispatcher, board, () => team);
   const progress = new EventEmitter();
   const deps: Deps = {
     db,
@@ -238,25 +240,25 @@ await runCommand(async () => {
       rearm();
       return {};
     },
-    board: () => ({ columns: markCards(team, board.listColumns()) }),
-    card: ({ id }) => ({ card: board.card(id) }),
-    addCard: ({ card }) => ({ id: board.add(card, "user") }),
+    board: () => ({ columns: markCards(team, dispatcher.listColumns()) }),
+    card: ({ id }) => ({ card: dispatcher.card(id) }),
+    addCard: ({ card }) => ({ id: dispatcher.create(card, "user") }),
     editCard: ({ edit, turnToken }) => {
-      board.edit(edit, board.actorFor(edit.id, turnToken));
+      dispatcher.edit(edit, turnToken);
       return {};
     },
     finishCard: ({ id, to, summary, turnToken }) => {
-      board.recordFinish(id, turnToken, to, summary);
+      dispatcher.recordHandoff(id, turnToken, to, summary);
       return {};
     },
     workers: () => {
-      const all = board.listCards();
+      const all = dispatcher.listCards();
       return { workers: team.workers.map((worker) => listWorker(worker, all)) };
     },
     worker: ({ name }) => {
       const worker = team.workers.find((candidate) => candidate.name === name);
       if (!worker) throw new Error(`No worker is named "${name}"`);
-      const all = board.listCards();
+      const all = dispatcher.listCards();
       return { worker: { ...listWorker(worker, all), canTake: all.filter((card) => canTake(worker, card)) } };
     },
     runWorker: ({ name }) => turns.start(name),

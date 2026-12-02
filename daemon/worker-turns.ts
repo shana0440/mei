@@ -1,20 +1,21 @@
 import { join } from "node:path";
-import type { Board, BoardSettings, Card, Column, Turn } from "./board.ts";
+import type { Board, BoardSettings, Column } from "./board.ts";
+import type { CardDetails, Claim, Dispatcher } from "./dispatcher.ts";
 import { canTake } from "./jobs.ts";
 import type { Team, Worker } from "./jobs.ts";
 import { home, logsDir, workerSessionsDir } from "./paths.ts";
 import { run } from "./runner.ts";
 
-type Brief = { card: Card; columns: Column[]; waitingForUser: string; logFile: string };
+type Brief = { card: CardDetails; columns: Column[]; waitingForUser: string; logFile: string };
 
 class CardWorker {
   private readonly settings: Worker;
-  private readonly turn: Turn;
+  private readonly claim: Claim;
   private readonly timeoutMinutes: number;
 
-  constructor(settings: Worker, turn: Turn, timeoutMinutes: number) {
+  constructor(settings: Worker, claim: Claim, timeoutMinutes: number) {
     this.settings = settings;
-    this.turn = turn;
+    this.claim = claim;
     this.timeoutMinutes = timeoutMinutes;
   }
 
@@ -36,7 +37,7 @@ class CardWorker {
         `You may finish to: ${allowed.join(", ") || "no column; report the problem in a comment"}.`,
       ].join("\n\n"),
       cwd: home,
-      sessionId: this.turn.sessionId,
+      sessionId: this.claim.sessionId,
       sessionDir: workerSessionsDir,
       model: this.settings.model,
       contextFiles: false,
@@ -45,7 +46,7 @@ Comment anything the next person needs, such as a worktree path, with mei board 
 End your turn with mei board finish ${card.id} --to <column> --summary "...", even if you are blocked; the summary tells whoever comes next what you did and what remains. To ask the user something, comment the question and finish to ${waitingForUser}.
 
 ${this.settings.instructions}`,
-      env: { MEI_HOME: home, MEI_WORKER_TURN: this.turn.token },
+      env: { MEI_HOME: home, MEI_WORKER_TURN: this.claim.token },
       logFile,
       timeoutMinutes: this.timeoutMinutes,
     });
@@ -53,21 +54,21 @@ ${this.settings.instructions}`,
   }
 }
 
-async function takeTurn(board: Board, worker: CardWorker, turn: Turn, limits: BoardSettings): Promise<void> {
-  const atRunLimit = () => board.runsOn(turn.cardId) >= limits.maxRunsPerCard;
+async function takeTurn(dispatcher: Dispatcher, board: Board, worker: CardWorker, claim: Claim, limits: BoardSettings): Promise<void> {
+  const atRunLimit = () => dispatcher.runsOn(claim.cardId) >= limits.maxRunsPerCard;
   const runOnce = async (runAgent: (brief: Brief) => Promise<string>): Promise<string | undefined> => {
-    const runId = board.startRun(turn);
+    const runId = dispatcher.startRun(claim);
     const { columns, waitingForUser } = board.settings;
-    const brief = { card: board.card(turn.cardId), columns, waitingForUser, logFile: join(logsDir, `worker-${runId}.jsonl`) };
+    const brief = { card: dispatcher.card(claim.cardId), columns, waitingForUser, logFile: join(logsDir, `worker-${runId}.jsonl`) };
     const error = await runAgent(brief).catch((thrown: Error) => thrown.message);
     let failure: string;
     try {
-      if (board.applyFinish(turn.token)) return undefined;
+      if (dispatcher.release(claim)) return undefined;
       failure = error ? `${error}; the run ended without a valid finish` : "The run ended without a valid finish";
     } catch (invalid) {
       failure = `The recorded finish is no longer valid: ${(invalid as Error).message}`;
     }
-    board.failRun(runId, failure);
+    dispatcher.failRun(runId, failure);
     return failure;
   };
 
@@ -80,10 +81,10 @@ async function takeTurn(board: Board, worker: CardWorker, turn: Turn, limits: Bo
     const previous = failure;
     failure = await runOnce((brief) => worker.resume(previous, brief));
   }
-  if (failure) board.sendToAttention(turn.token, failure);
+  if (failure) dispatcher.sendToAttention(claim, failure);
 }
 
-export function startTurns(board: Board, currentTeam: () => Team) {
+export function startTurns(dispatcher: Dispatcher, board: Board, currentTeam: () => Team) {
   const running = new Set<string>();
   return {
     start(name: string): { cardId: number; sessionId: string } {
@@ -92,12 +93,12 @@ export function startTurns(board: Board, currentTeam: () => Team) {
       if (running.has(name)) throw new Error(`${name} is already running`);
       if (settings.paused) throw new Error(`${name} is paused; run mei worker resume ${name} first`);
       const limits = board.settings;
-      const turn = board.assign(name, (card) => canTake(settings, card));
+      const claim = dispatcher.assign(name, (card) => canTake(settings, card));
       running.add(name);
-      void takeTurn(board, new CardWorker(settings, turn, limits.runTimeoutMinutes), turn, limits)
-        .catch((error) => console.error(`Worker ${name} on #${turn.cardId}: ${(error as Error).message}; the card stays held`))
+      void takeTurn(dispatcher, board, new CardWorker(settings, claim, limits.runTimeoutMinutes), claim, limits)
+        .catch((error) => console.error(`Worker ${name} on #${claim.cardId}: ${(error as Error).message}; the card stays held`))
         .finally(() => running.delete(name));
-      return { cardId: turn.cardId, sessionId: turn.sessionId };
+      return { cardId: claim.cardId, sessionId: claim.sessionId };
     },
   };
 }
