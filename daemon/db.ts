@@ -103,11 +103,14 @@ const migrations = [
 export function openDb(path: string): DatabaseSync {
   const db = new DatabaseSync(path, { timeout: 5000 });
   const applied = db.prepare("PRAGMA user_version").get()?.user_version as number;
+  db.exec("PRAGMA foreign_keys = OFF");
   migrations.slice(applied).forEach((migration, index) => {
     db.exec("BEGIN");
     try {
       if (typeof migration === "string") db.exec(migration);
       else migration(db);
+      const broken = db.prepare("PRAGMA foreign_key_check").get();
+      if (broken) throw new Error(`Migration ${applied + index + 1} left ${broken.table} pointing at a missing ${broken.parent}`);
       db.exec(`PRAGMA user_version = ${applied + index + 1}; COMMIT`);
     } catch (error) {
       db.exec("ROLLBACK");
@@ -115,5 +118,6 @@ export function openDb(path: string): DatabaseSync {
       throw error;
     }
   });
+  db.exec("PRAGMA foreign_keys = ON");
   return db;
 }
