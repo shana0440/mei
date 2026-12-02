@@ -34,7 +34,6 @@ import {
   saveSummary,
   shortTermMemory,
 } from "./sessions.ts";
-import { setIdleTimer } from "./timers.ts";
 import { voice } from "./voice.ts";
 import type { About } from "./voice.ts";
 
@@ -165,9 +164,6 @@ const work: Record<Step, Work> = {
       signal,
     });
     if (!ok) throw new Error(response ? `${error}\n\nWhat it had so far:\n${response}` : error);
-    const now = Date.now();
-    setIdleTimer(deps.db, sessionId, now + deps.config.idle.afterMinutes * 60_000);
-    deps.rearm();
     return { output: response, sessionId, topic: `${topic} · ${role.name}` };
   },
   voice: async (event, deps) => {
@@ -209,9 +205,6 @@ const agentWorkByType: Record<string, Work | undefined> = {
       onLine,
     });
     if (!ok) throw new Error(error);
-    const now = Date.now();
-    setIdleTimer(deps.db, sessionId, now + deps.config.idle.afterMinutes * 60_000);
-    deps.rearm();
     return { output: response, sessionId, topic: `${topic} · ${role.name}` };
   },
   "task.script": async (event, deps, signal) => {
@@ -238,9 +231,6 @@ const agentWorkByType: Record<string, Work | undefined> = {
       signal,
     });
     if (!ok) throw new Error(response ? `${error}\n\nWhat it had so far:\n${response}` : error);
-    const now = Date.now();
-    setIdleTimer(deps.db, sessionId, now + deps.config.idle.afterMinutes * 60_000);
-    deps.rearm();
     return { output: response, sessionId, topic: `${topic} · ${role.name}` };
   },
   "timer.fired": async (event, deps) => {
