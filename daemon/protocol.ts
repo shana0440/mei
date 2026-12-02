@@ -35,6 +35,7 @@ export type Requests = {
   editCard: { message: { edit: CardEdit }; reply: {} };
   workers: { message: {}; reply: { workers: WorkerListing[] } };
   worker: { message: { name: string }; reply: { worker: WorkerDetails } };
+  pauseWorker: { message: { name: string; paused: boolean }; reply: {} };
 };
 
 export type RequestType = keyof Requests;

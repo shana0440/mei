@@ -7,7 +7,7 @@ import { runCommand } from "./client.ts";
 import { loadConfig } from "./config.ts";
 import type { Config } from "./config.ts";
 import { openDb } from "./db.ts";
-import { canTake, listWorker, loadTeam } from "./jobs.ts";
+import { canTake, listWorker, loadTeam, setPaused } from "./jobs.ts";
 import {
   addEvent,
   backgroundTasks,
@@ -252,6 +252,10 @@ await runCommand(async () => {
       if (!worker) throw new Error(`No worker is named "${name}"`);
       const all = cards();
       return { worker: { ...listWorker(worker, all), canTake: all.filter((card) => canTake(worker, card)) } };
+    },
+    pauseWorker: ({ name, paused }) => {
+      team = setPaused(board, name, paused);
+      return {};
     },
     status: () => ({
       events: recentEvents(db, 10),

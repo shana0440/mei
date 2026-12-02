@@ -1,5 +1,7 @@
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
+import { isDeepStrictEqual } from "node:util";
+import { parse } from "smol-toml";
 import { z } from "zod";
 import { loadToml, missingOr, text } from "./board.ts";
 import type { Board, CardSummary } from "./board.ts";
@@ -22,6 +24,7 @@ const workerFile = z.strictObject({
   takes_from: columns.optional(),
   requires_tags: tags.optional(),
   instructions: text.default(""),
+  paused: z.boolean({ error: "must be true or false" }).default(false),
 });
 
 export type Worker = {
@@ -31,6 +34,7 @@ export type Worker = {
   takesFrom: string[];
   requiresTags: string[];
   instructions: string;
+  paused: boolean;
 };
 
 export type Team = { workers: Worker[] };
@@ -96,8 +100,23 @@ export function loadTeam(board: Board): Team {
       takesFrom: worker.takes_from ?? job.takes_from,
       requiresTags: worker.requires_tags ?? job.requires_tags,
       instructions: [job.instructions, worker.instructions].map((part) => part.trim()).filter(Boolean).join("\n\n"),
+      paused: worker.paused,
     }];
   });
   if (problems.length > 0) throw new Error(problems.join("\n"));
   return { workers };
+}
+
+export function setPaused(board: Board, name: string, paused: boolean): Team {
+  if (!loadTeam(board).workers.some((worker) => worker.name === name)) throw new Error(`No worker is named "${name}"`);
+  const path = join(workersDir, `${name}.toml`);
+  const text = readFileSync(path, "utf8");
+  const kept = text.split("\n").filter((line) => !/^\s*paused\s*=/.test(line)).join("\n").replace(/\n*$/, "\n");
+  const edited = paused ? `${kept}paused = true\n` : kept;
+  const { paused: _, ...settings } = parse(text);
+  if (!isDeepStrictEqual({ ...parse(edited) }, paused ? { ...settings, paused } : settings)) {
+    throw new Error(`Could not change ${path} safely; set paused = ${paused} in it by hand and run mei reload`);
+  }
+  writeFileSync(path, edited);
+  return loadTeam(board);
 }

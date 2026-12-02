@@ -6,6 +6,8 @@ import type { WorkerDetails, WorkerListing } from "./jobs.ts";
 const usage = `Usage:
   mei worker list [--json]
   mei worker show <name> [--json]
+  mei worker pause <name>
+  mei worker resume <name>
 
 Workers are the files in workers/ in mei's home, each doing a job from jobs/. Run mei reload after editing them.`;
 
@@ -16,12 +18,13 @@ function card({ id, title, tags }: CardSummary): string {
 function printWorkers(workers: WorkerListing[]): void {
   if (workers.length === 0) console.log("No workers; add one as workers/<name>.toml in mei's home");
   for (const worker of workers) {
-    console.log([worker.name, worker.job, worker.holds ? `holds ${card(worker.holds)}` : "idle"].join("  "));
+    console.log([worker.name, worker.job, worker.paused ? "paused" : "", worker.holds ? `holds ${card(worker.holds)}` : "idle"]
+      .filter(Boolean).join("  "));
   }
 }
 
 function printWorker(worker: WorkerDetails): void {
-  console.log(`${worker.name}  ${worker.job}`);
+  console.log([worker.name, worker.job, worker.paused ? "paused, takes no new cards" : ""].filter(Boolean).join("  "));
   console.log(`model          ${worker.model}`);
   console.log(`takes from     ${worker.takesFrom.join(", ")}`);
   console.log(`requires tags  ${worker.requiresTags.join(", ") || "none"}`);
@@ -42,6 +45,12 @@ await runCommand(async () => {
   }
   if (action === "show" && args.length === 1) {
     print((await request({ type: "worker", name: args[0] })).worker, printWorker);
+    return;
+  }
+  if ((action === "pause" || action === "resume") && args.length === 1) {
+    const paused = action === "pause";
+    await request({ type: "pauseWorker", name: args[0], paused });
+    console.log(paused ? `Paused ${args[0]}; they take no new cards until mei worker resume ${args[0]}` : `Resumed ${args[0]}`);
     return;
   }
   throw new Error(usage);
