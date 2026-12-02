@@ -1,0 +1,25 @@
+# The task board. Each [columns.<name>] is a stage a card can be in, in the
+# order mei board shows them. Workers move a card only to a column listed in
+# moves_to; you can move a card to any column unless a worker holds it.
+# Run mei reload after editing; an invalid board is rejected and the old one kept.
+
+attention = "ATTENTION"        # mei puts cards here when a worker's turn went wrong
+waiting_for_user = "WAITING"   # workers put questions for you here
+
+[columns.TODO]
+description = "Cards ready for a worker."
+moves_to = ["DOING"]
+
+[columns.DOING]
+description = "A worker is working on this card."
+moves_to = ["TODO", "DONE", "WAITING"]
+
+[columns.WAITING]
+description = "A question for the user; their answer goes in the comments."
+moves_to = ["TODO"]
+
+[columns.ATTENTION]
+description = "A worker's turn went wrong; the user decides what happens next."
+
+[columns.DONE]
+description = "Finished."

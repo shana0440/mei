@@ -2,6 +2,7 @@ import { EventEmitter, once } from "node:events";
 import { randomUUID } from "node:crypto";
 import { mkdirSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
+import { loadBoard } from "./board.ts";
 import { runCommand } from "./client.ts";
 import { loadConfig } from "./config.ts";
 import type { Config } from "./config.ts";
@@ -18,7 +19,7 @@ import {
   takingOverScript,
 } from "./inbox.ts";
 import type { BackgroundTask, InboxEvent } from "./inbox.ts";
-import { chatSessionsDir, configPath, dbPath, home, logsDir, memoryDir, notebooksDir, socketPath } from "./paths.ts";
+import { boardPath, chatSessionsDir, configPath, dbPath, home, logsDir, memoryDir, notebooksDir, socketPath } from "./paths.ts";
 import { run } from "./runner.ts";
 import { maxScriptAttempts } from "./script.ts";
 import type { ScriptTask } from "./script.ts";
@@ -43,6 +44,7 @@ function removeFilesExcept(dir: string, keep: (file: string) => boolean): void {
 await runCommand(async () => {
   copyMissingToHome();
   let config = loadConfig(configPath);
+  let board = loadBoard(boardPath);
   mkdirSync(logsDir, { recursive: true });
   const db = openDb(dbPath);
   const progress = new EventEmitter();
@@ -170,7 +172,9 @@ await runCommand(async () => {
       return {};
     },
     reload: () => {
-      apply(loadConfig(configPath));
+      const next = { config: loadConfig(configPath), board: loadBoard(boardPath) };
+      apply(next.config);
+      board = next.board;
       return {};
     },
     schedules: () => {
