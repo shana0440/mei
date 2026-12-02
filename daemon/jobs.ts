@@ -44,12 +44,12 @@ export type WorkerListing = Worker & { holds: CardSummary | null };
 export type WorkerDetails = WorkerListing & { canTake: CardSummary[] };
 
 export function canTake(worker: Worker, card: CardSummary): boolean {
-  return card.holder === null && worker.takesFrom.includes(card.column) && worker.requiresTags.every((tag) => card.tags.includes(tag));
+  return !worker.paused && card.holder === null && worker.takesFrom.includes(card.column) && worker.requiresTags.every((tag) => card.tags.includes(tag));
 }
 
 function nobodyCanTake(team: Team, card: CardSummary): boolean {
   if (card.holder !== null || !team.takenFrom.includes(card.column)) return false;
-  return !team.workers.some((worker) => !worker.paused && canTake(worker, card));
+  return !team.workers.some((worker) => canTake(worker, card));
 }
 
 export function markCards(team: Team, columns: ColumnListing[]): MarkedColumn[] {

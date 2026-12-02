@@ -31,7 +31,7 @@ function printWorker(worker: WorkerDetails): void {
   console.log(`holds          ${worker.holds ? card(worker.holds) : "nothing"}`);
   if (worker.instructions) console.log(`\nInstructions:\n${worker.instructions.replace(/^(?=.)/gm, "  ")}`);
   console.log("\nCan take:");
-  if (worker.canTake.length === 0) console.log("  nothing on the board");
+  if (worker.canTake.length === 0) console.log(worker.paused ? "  nothing while paused" : "  nothing on the board");
   for (const candidate of worker.canTake) console.log(`  ${card(candidate)}`);
 }
 
