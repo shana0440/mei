@@ -63,10 +63,12 @@ await runCommand(async () => {
     onFinished: (event) => {
       const origin = event.type === "task.background" ? (event.payload as BackgroundTask).origin
         : event.type === "task.script" ? (event.payload as ScriptTask).sessionId : undefined;
-      if (origin && findSession(db, origin)) {
-        setIdleTimer(db, origin, Date.now() + config.idle.afterMinutes * 60_000);
-        deps.rearm();
+      const inSession = ["user.message", "task.background", "task.script"].includes(event.type);
+      const sessions = inSession ? [event.sessionId, origin] : [];
+      for (const id of new Set(sessions)) {
+        if (id && findSession(db, id)) setIdleTimer(db, id, Date.now() + config.idle.afterMinutes * 60_000);
       }
+      deps.rearm();
       progress.emit(`finished:${event.id}`, event);
       progress.emit("finished");
     },

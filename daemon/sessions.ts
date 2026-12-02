@@ -21,20 +21,22 @@ export type SummarizedSession = { id: string; topic: string; closedAt: number; s
 
 export type RecentMessage = { id: number; sessionId: string; topic: string; at: number; message: string; reply: string };
 
-type Activity = { id: string; topic: string; role: string; folder: string; context: string; eventId: number };
+type NewSession = { id: string; topic: string; role: string; folder: string; context: string };
 
-export function recordActivity(db: DatabaseSync, activity: Activity, now: number): void {
-  const { id, topic, role, folder, context, eventId } = activity;
+export function openSession(db: DatabaseSync, session: NewSession): void {
+  const { id, topic, role, folder, context } = session;
   db.prepare(
-    `INSERT INTO sessions (id, topic, role, folder, context, last_event_id, last_active_at) VALUES (?, ?, ?, ?, ?, ?, ?)
-     ON CONFLICT (id) DO UPDATE SET last_event_id = excluded.last_event_id, last_active_at = excluded.last_active_at`,
-  ).run(id, topic, role, folder, context, eventId, now);
+    `INSERT INTO sessions (id, topic, role, folder, context) VALUES (?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING`,
+  ).run(id, topic, role, folder, context);
 }
 
 export function findSession(db: DatabaseSync, id: string): Session | undefined {
   return db
     .prepare(
-      `SELECT id, topic, role, folder, context, last_active_at AS lastActiveAt, summary FROM sessions WHERE id = ?`,
+      `SELECT id, topic, role, folder, context, summary,
+         (SELECT COALESCE(MAX(finished_at), 0) FROM events
+          WHERE session_id = sessions.id AND type IN ('user.message', 'task.background', 'task.script')) AS lastActiveAt
+       FROM sessions WHERE id = ?`,
     )
     .get(id) as Session | undefined;
 }
@@ -44,9 +46,9 @@ export function recentMessages(db: DatabaseSync, limit: number): RecentMessage[]
     .prepare(
       `SELECT events.id, sessions.id AS sessionId, sessions.topic, events.finished_at AS at,
          COALESCE(json_extract(events.payload, '$.text'), json_extract(events.payload, '$.command')) AS message,
-         COALESCE(events.result, events.handoff) AS reply
+         COALESCE(events.error, events.result, events.handoff) AS reply
        FROM events JOIN sessions ON sessions.id = events.session_id
-       WHERE events.type IN ('user.message', 'task.background', 'task.script') AND events.status = 'done'
+       WHERE events.type IN ('user.message', 'task.background', 'task.script') AND events.status IN ('done', 'failed')
        ORDER BY events.id DESC LIMIT ?`,
     )
     .all(limit) as RecentMessage[];

@@ -30,11 +30,10 @@ import {
   describeSummaries,
   findSession,
   forgetSummaries,
-  recordActivity,
+  openSession,
   saveSummary,
   shortTermMemory,
 } from "./sessions.ts";
-import { setIdleTimer } from "./timers.ts";
 import { voice } from "./voice.ts";
 import type { About } from "./voice.ts";
 
@@ -152,6 +151,7 @@ const work: Record<Step, Work> = {
     keepSession(deps.db, event.id, { sessionId });
     const topic = firstWords(text);
     const context = contextFor(undefined, shortTermMemory(deps.db));
+    openSession(deps.db, { id: sessionId, topic, role: role.name, folder, context });
     const { ok, response, error } = await deps.run({
       prompt: text,
       cwd: folder,
@@ -164,10 +164,6 @@ const work: Record<Step, Work> = {
       signal,
     });
     if (!ok) throw new Error(response ? `${error}\n\nWhat it had so far:\n${response}` : error);
-    const now = Date.now();
-    recordActivity(deps.db, { id: sessionId, topic, role: role.name, folder, context, eventId: event.id }, now);
-    setIdleTimer(deps.db, sessionId, now + deps.config.idle.afterMinutes * 60_000);
-    deps.rearm();
     return { output: response, sessionId, topic: `${topic} · ${role.name}` };
   },
   voice: async (event, deps) => {
@@ -193,6 +189,7 @@ const agentWorkByType: Record<string, Work | undefined> = {
 
     const { sessionId, topic, role, folder, isNew, reason, context } = await route(deps, text);
     keepSession(deps.db, event.id, { sessionId });
+    openSession(deps.db, { id: sessionId, topic, role: role.name, folder, context });
     const routeLine = JSON.stringify({ type: "mei_route", sessionId, topic, role: role.name, folder, isNew, reason });
     appendFileSync(logFile, `${routeLine}\n`);
     onLine(routeLine);
@@ -208,10 +205,6 @@ const agentWorkByType: Record<string, Work | undefined> = {
       onLine,
     });
     if (!ok) throw new Error(error);
-    const now = Date.now();
-    recordActivity(deps.db, { id: sessionId, topic, role: role.name, folder, context, eventId: event.id }, now);
-    setIdleTimer(deps.db, sessionId, now + deps.config.idle.afterMinutes * 60_000);
-    deps.rearm();
     return { output: response, sessionId, topic: `${topic} · ${role.name}` };
   },
   "task.script": async (event, deps, signal) => {
@@ -225,6 +218,7 @@ const agentWorkByType: Record<string, Work | undefined> = {
       attempt < maxScriptAttempts
         ? `If it did not, find out why, fix it, and start it again with \`mei background watch\`, never in the foreground, which mei allows ${maxScriptAttempts - attempt} more times.`
         : "mei will not start it again, so if it did not, say why and what you would try next.";
+    openSession(deps.db, { id: sessionId, topic, role: role.name, folder: sessionFolder, context });
     const { ok, response, error } = await deps.run({
       prompt: `The script you started with \`mei background watch\` has ended: \`${command}\`, run in ${folder}. ${event.handoff}\n\nCheck whether it did what it was meant to do. ${next} Then report to the user what came of it.`,
       cwd: sessionFolder,
@@ -237,10 +231,6 @@ const agentWorkByType: Record<string, Work | undefined> = {
       signal,
     });
     if (!ok) throw new Error(response ? `${error}\n\nWhat it had so far:\n${response}` : error);
-    const now = Date.now();
-    recordActivity(deps.db, { id: sessionId, topic, role: role.name, folder: sessionFolder, context, eventId: event.id }, now);
-    setIdleTimer(deps.db, sessionId, now + deps.config.idle.afterMinutes * 60_000);
-    deps.rearm();
     return { output: response, sessionId, topic: `${topic} · ${role.name}` };
   },
   "timer.fired": async (event, deps) => {

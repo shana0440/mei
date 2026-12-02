@@ -80,6 +80,8 @@ const migrations = [
      actor TEXT NOT NULL,
      change TEXT NOT NULL
    )`,
+  `ALTER TABLE sessions DROP COLUMN last_event_id;
+   ALTER TABLE sessions DROP COLUMN last_active_at`,
 ];
 
 export function openDb(path: string): DatabaseSync {
