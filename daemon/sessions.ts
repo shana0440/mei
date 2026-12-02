@@ -46,9 +46,9 @@ export function recentMessages(db: DatabaseSync, limit: number): RecentMessage[]
     .prepare(
       `SELECT events.id, sessions.id AS sessionId, sessions.topic, events.finished_at AS at,
          COALESCE(json_extract(events.payload, '$.text'), json_extract(events.payload, '$.command')) AS message,
-         COALESCE(events.result, events.handoff) AS reply
+         COALESCE(events.error, events.result, events.handoff) AS reply
        FROM events JOIN sessions ON sessions.id = events.session_id
-       WHERE events.type IN ('user.message', 'task.background', 'task.script') AND events.status = 'done'
+       WHERE events.type IN ('user.message', 'task.background', 'task.script') AND events.status IN ('done', 'failed')
        ORDER BY events.id DESC LIMIT ?`,
     )
     .all(limit) as RecentMessage[];
