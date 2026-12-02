@@ -21,10 +21,10 @@ export type SummarizedSession = { id: string; topic: string; closedAt: number; s
 
 export type RecentMessage = { id: number; sessionId: string; topic: string; at: number; message: string; reply: string };
 
-type Activity = { id: string; topic: string; role: string; folder: string; context: string };
+type NewSession = { id: string; topic: string; role: string; folder: string; context: string };
 
-export function recordActivity(db: DatabaseSync, activity: Activity): void {
-  const { id, topic, role, folder, context } = activity;
+export function openSession(db: DatabaseSync, session: NewSession): void {
+  const { id, topic, role, folder, context } = session;
   db.prepare(
     `INSERT INTO sessions (id, topic, role, folder, context) VALUES (?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING`,
   ).run(id, topic, role, folder, context);
