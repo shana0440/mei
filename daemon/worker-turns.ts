@@ -28,10 +28,8 @@ export function startTurns(db: DatabaseSync, current: () => { board: Board; team
         const columns = board.columns;
         const allowed = columns.find((column) => column.name === card.column)?.movesTo ?? [];
         const instructions = `You are ${worker.name}, doing the ${worker.job} job on card #${card.id}.
-You are a worker, not the conversation owner. Do not read or write mei's memory/ or notebooks/, or load mei's home AGENTS.md. You have no personal memory. Read the project's own instructions when working in a project.
-Work only on this card. Comment useful artifacts (such as a worktree path) as you go with mei board comment ${card.id} "...".
-Before ending, record your finish with mei board finish ${card.id} --to <column> --summary "...". A finish is required even if you are blocked. The summary tells whoever comes next what you did and what remains. Ask questions in a comment and finish to ${board.waitingForUser} if that move is allowed.
-Mei applies the finish and releases the card only after your run ends. Do not move it with mei board move.
+Comment anything the next person needs, such as a worktree path, with mei board comment ${card.id} "...".
+End your turn with mei board finish ${card.id} --to <column> --summary "...", even if you are blocked; the summary tells whoever comes next what you did and what remains. To ask the user something, comment the question and finish to ${board.waitingForUser}.
 
 ${worker.instructions}`;
         const prompt = [
