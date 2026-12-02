@@ -7,6 +7,7 @@ import { runCommand } from "./client.ts";
 import { loadConfig } from "./config.ts";
 import type { Config } from "./config.ts";
 import { openDb } from "./db.ts";
+import { loadTeam } from "./jobs.ts";
 import {
   addEvent,
   backgroundTasks,
@@ -49,9 +50,9 @@ await runCommand(async () => {
   const readBoard = () => {
     const next = loadBoard(boardPath);
     checkCardsFit(db, next, boardPath);
-    return next;
+    return { board: next, team: loadTeam(next) };
   };
-  let board = readBoard();
+  let { board, team } = readBoard();
   const progress = new EventEmitter();
   const deps: Deps = {
     db,
@@ -179,9 +180,9 @@ await runCommand(async () => {
       return {};
     },
     reload: () => {
-      const next = { config: loadConfig(configPath), board: readBoard() };
+      const next = { config: loadConfig(configPath), ...readBoard() };
       apply(next.config);
-      board = next.board;
+      ({ board, team } = next);
       return {};
     },
     schedules: () => {

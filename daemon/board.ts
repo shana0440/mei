@@ -3,8 +3,8 @@ import type { DatabaseSync } from "node:sqlite";
 import { parse } from "smol-toml";
 import { z } from "zod";
 
-const missingOr = (message: string) => ({ error: ({ input }: { input: unknown }) => (input === undefined ? "is missing" : message) });
-const text = z.string(missingOr("must be a string"));
+export const missingOr = (message: string) => ({ error: ({ input }: { input: unknown }) => (input === undefined ? "is missing" : message) });
+export const text = z.string(missingOr("must be a string"));
 
 const column = z.strictObject({
   description: text,
