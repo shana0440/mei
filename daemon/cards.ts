@@ -89,19 +89,22 @@ await runCommand(async () => {
     return;
   }
   if (action === "comment" && args.length === 2) {
-    await request({ type: "editCard", edit: { action: "comment", id: cardId(args[0]), text: args[1] } });
-    console.log(`Commented on #${cardId(args[0])}`);
+    const id = cardId(args[0]);
+    await request({ type: "editCard", edit: { action: "comment", id, text: args[1] } });
+    console.log(`Commented on #${id}`);
     return;
   }
   if ((action === "tag" || action === "untag") && args.length >= 2) {
     const [card, ...tags] = args;
-    await request({ type: "editCard", edit: { action, id: cardId(card), tags } });
-    console.log(`${action === "tag" ? "Tagged" : "Untagged"} #${cardId(card)}`);
+    const id = cardId(card);
+    await request({ type: "editCard", edit: { action, id, tags } });
+    console.log(`${action === "tag" ? "Tagged" : "Untagged"} #${id}`);
     return;
   }
   if (action === "move" && args.length === 2) {
-    await request({ type: "editCard", edit: { action, id: cardId(args[0]), column: args[1] } });
-    console.log(`Moved #${cardId(args[0])} to ${args[1]}`);
+    const id = cardId(args[0]);
+    await request({ type: "editCard", edit: { action, id, column: args[1] } });
+    console.log(`Moved #${id} to ${args[1]}`);
     return;
   }
   throw new Error(usage);
