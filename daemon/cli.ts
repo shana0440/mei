@@ -23,7 +23,6 @@ await runCommand(async () => {
     console.log(usage);
     return;
   }
-  if (command === "reset") throw new Error("mei reset is now: mei memory reset --yes");
   if (!["chat", "history", "status", "reload", "memory", "dream", "listen", "schedule", "background", "config", "update"].includes(command)) {
     throw new Error(`Unknown command "${command}"\n\n${usage}`);
   }
