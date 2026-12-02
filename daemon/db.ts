@@ -83,7 +83,7 @@ const migrations = [
 ];
 
 export function openDb(path: string): DatabaseSync {
-  const db = new DatabaseSync(path);
+  const db = new DatabaseSync(path, { timeout: 5000 });
   const applied = db.prepare("PRAGMA user_version").get()?.user_version as number;
   migrations.slice(applied).forEach((migration, index) => {
     db.exec("BEGIN");
