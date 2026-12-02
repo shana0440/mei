@@ -22,3 +22,4 @@ export const dbPath = join(stateDir, "mei.db");
 export const socketPath = join(stateDir, "mei.sock");
 export const logsDir = join(stateDir, "logs");
 export const chatSessionsDir = join(stateDir, "sessions", "chat");
+export const workerSessionsDir = join(stateDir, "sessions", "workers");

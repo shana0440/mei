@@ -31,6 +31,7 @@ import { startServer } from "./server.ts";
 import { copyMissingToHome } from "./template.ts";
 import { listTimers, queueDream, setIdleTimer, syncTimers } from "./timers.ts";
 import { startWorker } from "./worker.ts";
+import { startTurns } from "./worker-turns.ts";
 import type { Deps } from "./worker.ts";
 
 const maxAttempts = 3;
@@ -53,6 +54,7 @@ await runCommand(async () => {
     return { board: next, team: loadTeam(next) };
   };
   let { board, team } = readBoard();
+  const turns = startTurns(db, () => ({ board, team }));
   const cards = () => listBoard(db, board).flatMap((column) => column.cards).sort((a, b) => a.id - b.id);
   const progress = new EventEmitter();
   const deps: Deps = {
@@ -257,6 +259,7 @@ await runCommand(async () => {
       const all = cards();
       return { worker: { ...listWorker(worker, all), canTake: all.filter((card) => canTake(worker, card)) } };
     },
+    runWorker: ({ name }) => turns.start(name),
     pauseWorker: ({ name, paused }) => {
       team = setPaused(board, name, paused);
       return {};

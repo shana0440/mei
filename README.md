@@ -269,6 +269,9 @@ The columns are in `board.toml` in the home:
 ```toml
 attention = "ATTENTION"        # where a card goes when a worker's turn went wrong
 waiting_for_user = "WAITING"   # where a worker puts a question for you
+max_runs_per_card = 20         # runs of any worker on one card before it goes to attention
+corrective_resumes = 1         # resumes after a run ends without a valid finish
+run_timeout_minutes = 120      # stop one worker run after this long
 
 [columns.TODO]                 # one table per column, in the order mei board shows them
 description = "Cards ready for a worker."
@@ -292,7 +295,7 @@ You can move a card to any column, except a card a worker holds. A worker holds 
 
 ### Workers
 
-A worker is a named agent, like Bob the developer, that takes cards from the board. Workers don't run yet; for now you define them and see which cards each could take.
+A worker is a named agent, like Bob the developer, that takes cards from the board. Start one by hand with `mei worker run bob`.
 
 Each worker does one job. A job is a file in `jobs/` in the home, named after the job:
 
@@ -322,7 +325,16 @@ mei worker list          # each worker, its job and the card it holds
 mei worker show bob      # Bob's settings after overrides, and the cards he could take
 mei worker pause bob     # Bob takes no new cards; writes paused = true in workers/bob.toml
 mei worker resume bob
+mei worker run bob       # Bob takes his oldest card and works one turn
 ```
+
+`mei worker run` claims the oldest card the worker can take and moves it to the column it moves to. The worker runs beside chat in a fresh session in mei's home, with the job's and worker's instructions, the card, its comments and history, and the board's columns. It does not get mei's home `AGENTS.md`, memory or notebooks. While running, the worker comments on the card with `mei board comment` and ends its turn with:
+
+```sh
+mei board finish 12 --to REVIEW --summary "What was done and what remains"
+```
+
+Only a running worker can finish its own card. A column the card can't move to is rejected with the columns it can. When the run ends, mei applies the finish and releases the card. A run without a valid finish is resumed in the same session up to `corrective_resumes` times, then the card goes to attention with a comment saying why. `run_timeout_minutes` stops a run and the same check applies. Runs of every worker on a card count toward `max_runs_per_card`.
 
 Ask mei to add a job or a worker and it follows the `add-job` or `add-worker` skill in the home: it asks you for what it needs, writes the file, reloads and shows which cards the worker could take. An existing home gets these skills from `mei update`.
 
