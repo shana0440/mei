@@ -5,6 +5,7 @@ import type { ScheduleListing } from "./protocol.ts";
 
 const usage = `Usage:
   mei schedule list
+  mei schedule run <name>
   mei schedule add "<what to run and when>"
   mei schedule remove <name>
   mei schedule enable <name>
@@ -33,6 +34,11 @@ await runCommand(async () => {
   const [action, ...args] = process.argv.slice(2);
   if (action === "list" && args.length === 0) {
     list((await request({ type: "schedules" })).schedules);
+    return;
+  }
+  if (action === "run" && args.length === 1) {
+    const { eventId } = await request({ type: "job", name: args[0] });
+    console.log(`Queued as #${eventId}; see: mei status`);
     return;
   }
   if (action === "add" && args.length === 1) {

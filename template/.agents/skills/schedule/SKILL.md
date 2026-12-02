@@ -27,7 +27,7 @@ mei's home is three levels up from this file's directory. Paths below are relati
 
    For a prompt, pick the role under `[roles]` in `config.toml` whose `use` fits the job, and set `model = "provider/id"` in place of `role` only when the user asks for a model. Optional keys: `notify = false` keeps the results from the user; `timeout_minutes` for a command, 10 when left out.
 4. Run `mei reload`. When it reports an error, fix `config.toml` and reload again.
-5. Run `mei job <name>`. A command runs right away: check its result with `mei status`. A prompt, including the prompt half of a schedule with both, runs after your answer, since agent runs go one at a time.
+5. Run `mei schedule run <name>`. A command runs right away: check its result with `mei status`. A prompt, including the prompt half of a schedule with both, runs after your answer, since agent runs go one at a time.
 6. Show the user the block, the role you picked and why, and the result of the test run, or of your own run of the script and prompt.
 
 To change a schedule, edit its block and reload. `mei schedule list` shows every schedule. `mei schedule disable <name>` stops one firing and keeps its block; `mei schedule enable <name>` resumes it. To remove one, run `mei schedule remove <name>` and delete its script or prompt.
