@@ -89,6 +89,12 @@ function record(db: DatabaseSync, id: number, actor: string, change: CardChange,
   db.prepare("INSERT INTO card_history (card_id, at, actor, change) VALUES (?, ?, ?, ?)").run(id, now, actor, JSON.stringify(change));
 }
 
+function addTags(db: DatabaseSync, id: number, tags: string[]): string[] {
+  const added = [...new Set(tags)].sort();
+  for (const tag of added) db.prepare("INSERT INTO card_tags (card_id, tag) VALUES (?, ?)").run(id, tag);
+  return added;
+}
+
 function columnNamed(board: Board, name: string): Column {
   const column = board.columns.find((candidate) => candidate.name === name);
   if (!column) throw new Error(`"${name}" is not a column; the columns are ${board.columns.map((column) => column.name).join(", ")}`);
@@ -108,11 +114,10 @@ function summaries(db: DatabaseSync, where: string, ...params: (string | number)
 
 export function addCard(db: DatabaseSync, board: Board, card: NewCard, actor: string, now: number): number {
   const column = columnNamed(board, card.column ?? board.columns[0].name).name;
-  const tags = [...new Set(card.tags)].sort();
   return inTransaction(db, () => {
     const id = Number(db.prepare("INSERT INTO cards (title, description, column_name, created_at) VALUES (?, ?, ?, ?)")
       .run(card.title, card.description, column, now).lastInsertRowid);
-    for (const tag of tags) db.prepare("INSERT INTO card_tags (card_id, tag) VALUES (?, ?)").run(id, tag);
+    const tags = addTags(db, id, card.tags);
     record(db, id, actor, { type: "created", column, title: card.title, description: card.description, tags }, now);
     return id;
   });
@@ -129,9 +134,8 @@ function change(db: DatabaseSync, board: Board, card: CardSummary, edit: CardEdi
     case "comment":
       return { type: "commented", text: edit.text };
     case "tag": {
-      const tags = [...new Set(edit.tags)].filter((tag) => !card.tags.includes(tag)).sort();
+      const tags = addTags(db, card.id, edit.tags.filter((tag) => !card.tags.includes(tag)));
       if (tags.length === 0) throw new Error(`#${card.id} already has ${edit.tags.join(", ")}`);
-      for (const tag of tags) db.prepare("INSERT INTO card_tags (card_id, tag) VALUES (?, ?)").run(card.id, tag);
       return { type: "tagged", tags };
     }
     case "untag": {
