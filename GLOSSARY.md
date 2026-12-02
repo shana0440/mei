@@ -19,7 +19,10 @@ A named agent that does one **Job**, optionally overriding its settings and addi
 _Avoid_: Sub-agent, employee
 
 **Board**:
-The shared record of **Tasks**, their progress and their availability to **Workers**.
+The **Columns** and which **Task** sits in each, with the moves between **Columns** that `board.toml` allows.
+
+**Dispatcher**:
+The part of mei that puts **Tasks** on the **Board**, moves them, gives a **Worker** a **Claim** on one and applies its **Release**. **Workers** never touch the **Board** directly.
 
 **Task**:
 A piece of work represented by one card on the **Board**, with context, a current **Column**, **Tags** and a history of contributions.
