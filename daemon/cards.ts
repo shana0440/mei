@@ -11,6 +11,7 @@ const usage = `Usage:
   mei board tag <card> <tag>...
   mei board untag <card> <tag>...
   mei board move <card> <column>
+  mei board finish <card> --to <column> --summary "..."
 
 A card is its number, like 12 or #12. A new card goes to the first column unless --column names another.`;
 
@@ -68,9 +69,19 @@ await runCommand(async () => {
       description: { type: "string", default: "" },
       tag: { type: "string", multiple: true, default: [] },
       column: { type: "string" },
+      to: { type: "string" },
+      summary: { type: "string" },
     },
   });
   const [action, ...args] = positionals;
+  const turnToken = process.env.MEI_WORKER_TURN;
+  if (action === "finish" && args.length === 1 && values.to !== undefined && values.summary !== undefined) {
+    if (!turnToken) throw new Error("Only a running worker can finish its card");
+    const id = cardId(args[0]);
+    await request({ type: "finishCard", id, to: values.to, summary: values.summary, turnToken });
+    console.log(`Recorded finish for #${id}; mei will move it to ${values.to} when the run ends`);
+    return;
+  }
   const print = <T>(reply: T, asText: (reply: T) => void) => (values.json ? console.log(JSON.stringify(reply, null, 2)) : asText(reply));
   if (action === undefined) {
     const { columns } = await request({ type: "board" });
@@ -92,20 +103,20 @@ await runCommand(async () => {
   }
   if (action === "comment" && args.length === 2) {
     const id = cardId(args[0]);
-    await request({ type: "editCard", edit: { action: "comment", id, text: args[1] } });
+    await request({ type: "editCard", edit: { action: "comment", id, text: args[1] }, turnToken });
     console.log(`Commented on #${id}`);
     return;
   }
   if ((action === "tag" || action === "untag") && args.length >= 2) {
     const [card, ...tags] = args;
     const id = cardId(card);
-    await request({ type: "editCard", edit: { action, id, tags } });
+    await request({ type: "editCard", edit: { action, id, tags }, turnToken });
     console.log(`${action === "tag" ? "Tagged" : "Untagged"} #${id}`);
     return;
   }
   if (action === "move" && args.length === 2) {
     const id = cardId(args[0]);
-    await request({ type: "editCard", edit: { action, id, column: args[1] } });
+    await request({ type: "editCard", edit: { action, id, column: args[1] }, turnToken });
     console.log(`Moved #${id} to ${args[1]}`);
     return;
   }

@@ -2,7 +2,7 @@ import { EventEmitter, once } from "node:events";
 import { randomUUID } from "node:crypto";
 import { mkdirSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { addCard, checkCardsFit, editCard, getCard, listBoard, loadBoard } from "./board.ts";
+import { addCard, cardActor, checkCardsFit, editCard, getCard, listBoard, loadBoard, recordFinish } from "./board.ts";
 import { runCommand } from "./client.ts";
 import { loadConfig } from "./config.ts";
 import type { Config } from "./config.ts";
@@ -239,8 +239,12 @@ await runCommand(async () => {
     board: () => ({ columns: markCards(team, listBoard(db, board)) }),
     card: ({ id }) => ({ card: getCard(db, id) }),
     addCard: ({ card }) => ({ id: addCard(db, board, card, "user", Date.now()) }),
-    editCard: ({ edit }) => {
-      editCard(db, board, edit, "user", Date.now());
+    editCard: ({ edit, turnToken }) => {
+      editCard(db, board, edit, cardActor(db, edit.id, turnToken), Date.now());
+      return {};
+    },
+    finishCard: ({ id, to, summary, turnToken }) => {
+      recordFinish(db, board, id, turnToken, to, summary);
       return {};
     },
     workers: () => {

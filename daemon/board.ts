@@ -14,6 +14,9 @@ const column = z.strictObject({
 const boardFile = z.strictObject({
   attention: text,
   waiting_for_user: text,
+  max_runs_per_card: z.number().int().positive().default(20),
+  corrective_resumes: z.number().int().nonnegative().default(1),
+  run_timeout_minutes: z.number().positive().finite().default(120),
   columns: z.record(z.string(), column, missingOr("must be written as [columns.<name>]")),
 }).superRefine(({ attention, waiting_for_user, columns }, ctx) => {
   const names = Object.keys(columns);
@@ -26,9 +29,12 @@ const boardFile = z.strictObject({
       ctx.addIssue({ code: "custom", path: ["columns", name, "moves_to"], message: `"${target}" is not a column` });
     }
   }
-}).transform(({ attention, waiting_for_user, columns }) => ({
+}).transform(({ attention, waiting_for_user, max_runs_per_card, corrective_resumes, run_timeout_minutes, columns }) => ({
   attention,
   waitingForUser: waiting_for_user,
+  maxRunsPerCard: max_runs_per_card,
+  correctiveResumes: corrective_resumes,
+  runTimeoutMinutes: run_timeout_minutes,
   columns: Object.entries(columns).map(([name, { description, moves_to }]) => ({
     name,
     description,
@@ -165,27 +171,87 @@ export function editCard(db: DatabaseSync, board: Board, edit: CardEdit, actor: 
   });
 }
 
-export function claimCard(db: DatabaseSync, id: number, worker: string, now: number): void {
-  inTransaction(db, () => {
+export type Turn = {
+  id: number;
+  cardId: number;
+  worker: string;
+  sessionId: string;
+  token: string;
+  finishTo: string | null;
+  finishSummary: string | null;
+};
+
+export function claimCard(db: DatabaseSync, board: Board, id: number, worker: string, sessionId: string, token: string, now: number): Turn {
+  return inTransaction(db, () => {
     const card = existing(db, id);
     if (card.holder !== null) throw new Error(`#${id} is held by ${card.holder}`);
     const [held] = summaries(db, "WHERE holder = ?", worker);
     if (held) throw new Error(`${worker} already holds #${held.id}`);
-    db.prepare("UPDATE cards SET holder = ? WHERE id = ?").run(worker, id);
+    const { movesTo } = columnNamed(board, card.column);
+    if (movesTo.length !== 1) throw new Error(`${card.column} must move to exactly one column to take a card`);
+    const to = movesTo[0];
+    db.prepare("UPDATE cards SET holder = ?, column_name = ? WHERE id = ?").run(worker, to, id);
     record(db, id, worker, { type: "claimed" }, now);
+    record(db, id, worker, { type: "moved", from: card.column, to }, now);
+    const turnId = Number(db.prepare("INSERT INTO worker_turns (card_id, worker, session_id, token) VALUES (?, ?, ?, ?)")
+      .run(id, worker, sessionId, token).lastInsertRowid);
+    return { id: turnId, cardId: id, worker, sessionId, token, finishTo: null, finishSummary: null };
   });
 }
 
-export function finishCard(db: DatabaseSync, board: Board, id: number, worker: string, to: string, summary: string, now: number): void {
+export function activeTurn(db: DatabaseSync, token: string): Turn {
+  const turn = db.prepare(`SELECT id, card_id AS cardId, worker, session_id AS sessionId, token,
+    finish_to AS finishTo, finish_summary AS finishSummary FROM worker_turns WHERE token = ? AND finished_at IS NULL`).get(token) as Turn | undefined;
+  if (!turn) throw new Error("No active worker turn matches this command");
+  return turn;
+}
+
+export function cardActor(db: DatabaseSync, id: number, token?: string): string {
+  if (token === undefined) return "user";
+  const turn = activeTurn(db, token);
+  if (turn.cardId !== id || existing(db, id).holder !== turn.worker) throw new Error("A worker can only change the card it holds");
+  return turn.worker;
+}
+
+function checkFinish(board: Board, card: CardSummary, to: string, summary: string): void {
+  const { movesTo } = columnNamed(board, card.column);
+  if (!movesTo.includes(to)) {
+    throw new Error(`#${card.id} can't move from ${card.column} to ${to}; it can move to ${movesTo.join(", ") || "no other column"}`);
+  }
+  if (!summary.trim()) throw new Error("A finish needs a non-empty summary for whoever comes next");
+}
+
+export function recordFinish(db: DatabaseSync, board: Board, id: number, token: string, to: string, summary: string): void {
   inTransaction(db, () => {
-    const card = existing(db, id);
-    if (card.holder !== worker) throw new Error(`#${id} is not held by ${worker}`);
-    const { movesTo } = columnNamed(board, card.column);
-    if (!movesTo.includes(to)) {
-      throw new Error(`#${id} can't move from ${card.column} to ${to}; it can move to ${movesTo.join(", ") || "no other column"}`);
-    }
-    db.prepare("UPDATE cards SET column_name = ?, holder = NULL WHERE id = ?").run(to, id);
-    record(db, id, worker, { type: "finished", from: card.column, to, summary }, now);
+    cardActor(db, id, token);
+    checkFinish(board, existing(db, id), to, summary);
+    db.prepare("UPDATE worker_turns SET finish_to = ?, finish_summary = ? WHERE token = ? AND finished_at IS NULL").run(to, summary, token);
+  });
+}
+
+export function applyFinish(db: DatabaseSync, board: Board, token: string, now: number): boolean {
+  return inTransaction(db, () => {
+    const turn = activeTurn(db, token);
+    if (turn.finishTo === null || turn.finishSummary === null) return false;
+    cardActor(db, turn.cardId, token);
+    const card = existing(db, turn.cardId);
+    checkFinish(board, card, turn.finishTo, turn.finishSummary);
+    db.prepare("UPDATE cards SET column_name = ?, holder = NULL WHERE id = ?").run(turn.finishTo, card.id);
+    record(db, card.id, turn.worker, { type: "finished", from: card.column, to: turn.finishTo, summary: turn.finishSummary }, now);
+    db.prepare("UPDATE worker_turns SET finished_at = ? WHERE id = ?").run(now, turn.id);
+    return true;
+  });
+}
+
+export function sendToAttention(db: DatabaseSync, board: Board, token: string, reason: string, now: number): void {
+  inTransaction(db, () => {
+    const turn = activeTurn(db, token);
+    cardActor(db, turn.cardId, token);
+    const card = existing(db, turn.cardId);
+    db.prepare("UPDATE cards SET column_name = ?, holder = NULL WHERE id = ?").run(board.attention, card.id);
+    record(db, card.id, "mei", { type: "commented", text: `${turn.worker}'s turn ended: ${reason}` }, now);
+    record(db, card.id, "mei", { type: "moved", from: card.column, to: board.attention }, now);
+    db.prepare("UPDATE worker_turns SET finished_at = ? WHERE id = ?").run(now, turn.id);
   });
 }
 

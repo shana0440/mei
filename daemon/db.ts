@@ -82,6 +82,22 @@ const migrations = [
    )`,
   `ALTER TABLE sessions DROP COLUMN last_event_id;
    ALTER TABLE sessions DROP COLUMN last_active_at`,
+  `CREATE TABLE worker_turns (
+     id INTEGER PRIMARY KEY,
+     card_id INTEGER NOT NULL REFERENCES cards (id),
+     worker TEXT NOT NULL,
+     session_id TEXT NOT NULL,
+     token TEXT UNIQUE NOT NULL,
+     finish_to TEXT,
+     finish_summary TEXT,
+     finished_at INTEGER
+   );
+   CREATE TABLE worker_runs (
+     id INTEGER PRIMARY KEY,
+     turn_id INTEGER NOT NULL REFERENCES worker_turns (id),
+     started_at INTEGER NOT NULL,
+     error TEXT
+   )`,
 ];
 
 export function openDb(path: string): DatabaseSync {
