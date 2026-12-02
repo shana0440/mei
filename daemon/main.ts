@@ -1,6 +1,6 @@
 import { EventEmitter, once } from "node:events";
 import { randomUUID } from "node:crypto";
-import { mkdirSync, rmSync } from "node:fs";
+import { mkdirSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { runCommand } from "./client.ts";
 import { loadConfig } from "./config.ts";
@@ -32,6 +32,13 @@ import { startWorker } from "./worker.ts";
 import type { Deps } from "./worker.ts";
 
 const maxAttempts = 3;
+
+function removeFilesExcept(dir: string, keep: (file: string) => boolean): void {
+  mkdirSync(dir, { recursive: true });
+  for (const file of readdirSync(dir)) {
+    if (!keep(file)) rmSync(join(dir, file), { recursive: true, force: true });
+  }
+}
 
 await runCommand(async () => {
   copyMissingToHome();
@@ -180,28 +187,37 @@ await runCommand(async () => {
       return {};
     },
     reset: () => {
-      if (db.prepare("SELECT 1 FROM events WHERE status = 'running'").get()) {
+      if (db.prepare("SELECT 1 FROM events WHERE status = 'running' AND step NOT IN ('command', 'script')").get()) {
         throw new Error("mei is working. Wait for it to finish, then try resetting again.");
       }
-      const pending = recentEvents(db, 0);
+      const unfinished = recentEvents(db, 0);
       const lastId = Number(db.prepare("SELECT MAX(id) AS id FROM events").get()?.id ??
         db.prepare("SELECT value FROM kv WHERE key = 'eventId'").get()?.value ?? 0);
-      for (const path of [memoryDir, notebooksDir, join(home, "state", "sessions"), logsDir]) {
-        rmSync(path, { recursive: true, force: true });
-        mkdirSync(path, { recursive: true });
-      }
-      mkdirSync(chatSessionsDir, { recursive: true });
       db.exec("BEGIN");
       try {
-        db.exec("DELETE FROM events; DELETE FROM sessions; DELETE FROM timers; DELETE FROM kv");
-        db.prepare("INSERT INTO kv (key, value) VALUES ('eventId', ?)").run(String(lastId));
-        syncTimers(db, config, Date.now());
+        db.exec(`DELETE FROM events WHERE NOT (
+            type IN ('timer.fired', 'task.background', 'task.script') AND status IN ('pending', 'running')
+            OR type = 'timer.fired' AND status = 'done'
+          );
+          DELETE FROM sessions WHERE id NOT IN (SELECT json_extract(payload, '$.sessionId') FROM events WHERE type = 'task.script');
+          UPDATE sessions SET summary = NULL;
+          DELETE FROM timers WHERE kind = 'idle'`);
+        db.prepare("INSERT INTO kv (key, value) VALUES ('eventId', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value")
+          .run(String(lastId));
         db.exec("COMMIT");
       } catch (error) {
         db.exec("ROLLBACK");
         throw error;
       }
-      for (const event of pending) {
+      for (const path of [memoryDir, notebooksDir]) {
+        rmSync(path, { recursive: true, force: true });
+        mkdirSync(path, { recursive: true });
+      }
+      const keptSessions = db.prepare("SELECT id FROM sessions").all().map(({ id }) => String(id));
+      removeFilesExcept(chatSessionsDir, (file) => keptSessions.some((id) => file.endsWith(`${id}.jsonl`)));
+      const keptIds = db.prepare("SELECT id FROM events").all().map(({ id }) => String(id));
+      removeFilesExcept(logsDir, (file) => keptIds.includes(file.split(".")[0]));
+      for (const event of unfinished.filter(({ id }) => !getEvent(db, id))) {
         progress.emit(`finished:${event.id}`, { ...event, error: "Cleared by memory reset" });
       }
       rearm();
