@@ -57,7 +57,7 @@ The topic and the debug output go to stderr, so `npm run -s chat -- "hi" 2>/dev/
 
 ## Reset memory
 
-With the daemon running, use `npm run reset -- --yes` to permanently clear long-term memory, notebooks, chat transcripts, session summaries and conversation logs. There is no undo. Settings, instructions, projects, skills and prompts are kept, and so is work that is still to come: schedules keep their next run and last run, and waiting background tasks and watched scripts carry on with the records and logs they need. While an agent is running, the reset refuses; wait for it to finish and try again.
+With the daemon running, use `npm run memory -- reset --yes` to permanently clear long-term memory, notebooks, chat transcripts, session summaries and conversation logs. There is no undo. Settings, instructions, projects, skills and prompts are kept, and so is work that is still to come: schedules keep their next run and last run, and waiting background tasks and watched scripts carry on with the records and logs they need. While an agent is running, the reset refuses; wait for it to finish and try again.
 
 ## Home
 
@@ -154,7 +154,7 @@ git restore --source=<commit> --staged --worktree .   # put memory back as it wa
 git commit -m "Restore <commit>"
 ```
 
-The history is kept in full and is cleared with the rest of memory by `npm run reset -- --yes`.
+The history is kept in full and is cleared with the rest of memory by `npm run memory -- reset --yes`.
 
 ## Schedules
 
@@ -290,7 +290,7 @@ The daemon is the one long-lived process: it holds the message queue, fires sche
 | `npm run chat -- "<prompt>"` | send a message and print the answer |
 | `npm run status` | list schedules, short-term memory and recent messages |
 | `npm run reload` | apply configuration changes without restarting |
-| `npm run reset -- --yes` | permanently clear memory and conversations |
+| `npm run memory -- reset --yes` | permanently clear memory and conversations |
 | `npm run dream` | write the waiting summaries into memory now |
 | `npm run listen` | print the result of each scheduled run as it finishes |
 | `npm run schedule -- <list\|run\|add\|remove\|enable\|disable>` | [manage schedules](#managing-schedules) |
@@ -305,13 +305,13 @@ make install                    # with Nix: nix-shell --run "make install"
 mei chat "hi"
 mei status
 mei reload                     # apply changes to config.toml
-mei reset --yes                 # permanently clear memory and conversations
+mei memory reset --yes          # permanently clear memory and conversations
 journalctl --user -u mei        # what the daemon printed
 ```
 
 `make install` runs `npm install`, then writes `~/.config/systemd/user/mei.service` and `~/.local/bin/mei` for this checkout, and starts the service (restarting it if it was already running). The service gets the `PATH` of the shell that ran `make install`, and mei can only use tools found on it. Run `make install` again after moving the checkout or changing where `node`, `git` and `pi-bolt` are installed.
 
-The `mei` subcommands talk to the running daemon over its Unix socket; they do not start another daemon. `mei chat` and `mei status` are the same clients as `npm run chat` and `npm run status`. `mei reset --yes` clears memory and conversations, as described under [Reset memory](#reset-memory). `mei dream`, `mei listen [--after <event number>]`, `mei schedule ...` and `mei background ...` are also available. Run `mei --help` for usage.
+The `mei` subcommands talk to the running daemon over its Unix socket; they do not start another daemon. `mei chat` and `mei status` are the same clients as `npm run chat` and `npm run status`. `mei memory reset --yes` clears memory and conversations, as described under [Reset memory](#reset-memory). `mei dream`, `mei listen [--after <event number>]`, `mei schedule ...` and `mei background ...` are also available. Run `mei --help` for usage.
 
 `make uninstall` stops the service and removes both files.
 
