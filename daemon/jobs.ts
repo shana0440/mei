@@ -89,20 +89,17 @@ export function loadTeam(board: Board): Team {
       return undefined;
     }
   };
-  const jobs = new Map(tomlFiles(jobsDir).flatMap((path) => {
+  const jobs = new Map(tomlFiles(jobsDir).map((path) => {
     const job = attempt(() => loadToml(path, jobFile));
-    if (!job) return [];
-    problems.push(...columnProblems(board, job.takes_from, path));
-    return [[nameOf(path), job] as const];
+    if (job) problems.push(...columnProblems(board, job.takes_from, path));
+    return [nameOf(path), job] as const;
   }));
   const workers = tomlFiles(workersDir).flatMap((path): Worker[] => {
     const worker = attempt(() => loadToml(path, workerFile));
     if (!worker) return [];
+    if (!jobs.has(worker.job)) problems.push(`${path}: job "${worker.job}" is not defined in ${jobsDir}`);
     const job = jobs.get(worker.job);
-    if (!job) {
-      if (!existsSync(join(jobsDir, `${worker.job}.toml`))) problems.push(`${path}: job "${worker.job}" is not defined in ${jobsDir}`);
-      return [];
-    }
+    if (!job) return [];
     if (worker.takes_from) problems.push(...columnProblems(board, worker.takes_from, path));
     return [{
       name: nameOf(path),
@@ -115,7 +112,7 @@ export function loadTeam(board: Board): Team {
     }];
   });
   if (problems.length > 0) throw new Error(problems.join("\n"));
-  const takenFrom = [...jobs.values()].flatMap((job) => job.takes_from).concat(workers.flatMap((worker) => worker.takesFrom));
+  const takenFrom = [...jobs.values()].flatMap((job) => job?.takes_from ?? []).concat(workers.flatMap((worker) => worker.takesFrom));
   return { workers, takenFrom: [...new Set(takenFrom)] };
 }
 
