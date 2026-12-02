@@ -324,6 +324,8 @@ mei worker pause bob     # Bob takes no new cards; writes paused = true in worke
 mei worker resume bob
 ```
 
+Ask mei to add a job or a worker and it follows the `add-job` or `add-worker` skill in the home: it asks you for what it needs, writes the file, reloads and shows which cards the worker could take. An existing home gets these skills from `mei update`.
+
 `mei board` marks a card that no worker can take when it sits in a column some job or worker takes from. That means it is missing a tag, or every worker who could take it is paused. `mei worker list` and `show` print JSON with `--json`, and so does `mei board`, with `nobodyCanTake` on each card.
 
 ## Receiving results
