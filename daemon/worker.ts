@@ -165,7 +165,7 @@ const work: Record<Step, Work> = {
     });
     if (!ok) throw new Error(response ? `${error}\n\nWhat it had so far:\n${response}` : error);
     const now = Date.now();
-    recordActivity(deps.db, { id: sessionId, topic, role: role.name, folder, context, eventId: event.id }, now);
+    recordActivity(deps.db, { id: sessionId, topic, role: role.name, folder, context });
     setIdleTimer(deps.db, sessionId, now + deps.config.idle.afterMinutes * 60_000);
     deps.rearm();
     return { output: response, sessionId, topic: `${topic} · ${role.name}` };
@@ -209,7 +209,7 @@ const agentWorkByType: Record<string, Work | undefined> = {
     });
     if (!ok) throw new Error(error);
     const now = Date.now();
-    recordActivity(deps.db, { id: sessionId, topic, role: role.name, folder, context, eventId: event.id }, now);
+    recordActivity(deps.db, { id: sessionId, topic, role: role.name, folder, context });
     setIdleTimer(deps.db, sessionId, now + deps.config.idle.afterMinutes * 60_000);
     deps.rearm();
     return { output: response, sessionId, topic: `${topic} · ${role.name}` };
@@ -238,7 +238,7 @@ const agentWorkByType: Record<string, Work | undefined> = {
     });
     if (!ok) throw new Error(response ? `${error}\n\nWhat it had so far:\n${response}` : error);
     const now = Date.now();
-    recordActivity(deps.db, { id: sessionId, topic, role: role.name, folder: sessionFolder, context, eventId: event.id }, now);
+    recordActivity(deps.db, { id: sessionId, topic, role: role.name, folder: sessionFolder, context });
     setIdleTimer(deps.db, sessionId, now + deps.config.idle.afterMinutes * 60_000);
     deps.rearm();
     return { output: response, sessionId, topic: `${topic} · ${role.name}` };
