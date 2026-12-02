@@ -59,14 +59,17 @@ export function loadBoard(path: string): Board {
 
 export type CardChange =
   | { type: "created"; column: string; title: string; description: string; tags: string[] }
-  | { type: "commented"; text: string };
+  | { type: "commented"; text: string }
+  | { type: "tagged" | "untagged"; tags: string[] };
 
 export type HistoryEntry = { at: number; actor: string; change: CardChange };
 export type CardSummary = { id: number; title: string; column: string; tags: string[]; holder: string | null };
 export type Card = CardSummary & { description: string; createdAt: number; history: HistoryEntry[] };
 export type ColumnListing = Column & { cards: CardSummary[] };
 export type NewCard = { title: string; description: string; tags: string[]; column?: string };
-export type CardEdit = { action: "comment"; id: number; text: string };
+export type CardEdit =
+  | { action: "comment"; id: number; text: string }
+  | { action: "tag" | "untag"; id: number; tags: string[] };
 
 function inTransaction<T>(db: DatabaseSync, work: () => T): T {
   db.exec("BEGIN IMMEDIATE");
@@ -119,10 +122,29 @@ function existing(db: DatabaseSync, id: number): CardSummary {
   return card;
 }
 
+function change(db: DatabaseSync, card: CardSummary, edit: CardEdit): CardChange {
+  switch (edit.action) {
+    case "comment":
+      return { type: "commented", text: edit.text };
+    case "tag": {
+      const tags = [...new Set(edit.tags)].filter((tag) => !card.tags.includes(tag)).sort();
+      if (tags.length === 0) throw new Error(`#${card.id} already has ${edit.tags.join(", ")}`);
+      for (const tag of tags) db.prepare("INSERT INTO card_tags (card_id, tag) VALUES (?, ?)").run(card.id, tag);
+      return { type: "tagged", tags };
+    }
+    case "untag": {
+      const tags = [...new Set(edit.tags)].filter((tag) => card.tags.includes(tag)).sort();
+      if (tags.length === 0) throw new Error(`#${card.id} has none of ${edit.tags.join(", ")}`);
+      for (const tag of tags) db.prepare("DELETE FROM card_tags WHERE card_id = ? AND tag = ?").run(card.id, tag);
+      return { type: "untagged", tags };
+    }
+  }
+}
+
 export function editCard(db: DatabaseSync, edit: CardEdit, actor: string, now: number): void {
   inTransaction(db, () => {
-    existing(db, edit.id);
-    record(db, edit.id, actor, { type: "commented", text: edit.text }, now);
+    const card = existing(db, edit.id);
+    record(db, edit.id, actor, change(db, card, edit), now);
   });
 }
 
