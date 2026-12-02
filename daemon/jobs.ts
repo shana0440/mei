@@ -4,7 +4,7 @@ import { isDeepStrictEqual } from "node:util";
 import { parse } from "smol-toml";
 import { z } from "zod";
 import { loadToml, missingOr, text } from "./board.ts";
-import type { Board, CardSummary, ColumnListing } from "./board.ts";
+import type { BoardSettings, CardSummary, ColumnListing } from "./board.ts";
 import { jobsDir, workersDir } from "./paths.ts";
 
 const model = text.min(1, { error: "must name a model as provider/id" });
@@ -69,7 +69,7 @@ function nameOf(path: string): string {
   return basename(path, ".toml");
 }
 
-function columnProblems(board: Board, takesFrom: string[], path: string): string[] {
+function columnProblems(board: BoardSettings, takesFrom: string[], path: string): string[] {
   return takesFrom.flatMap((name) => {
     const column = board.columns.find((candidate) => candidate.name === name);
     if (!column) return [`${path}: takes_from "${name}" is not a column`];
@@ -79,7 +79,7 @@ function columnProblems(board: Board, takesFrom: string[], path: string): string
   });
 }
 
-export function loadTeam(board: Board): Team {
+export function loadTeam(board: BoardSettings): Team {
   const problems: string[] = [];
   const attempt = <T>(load: () => T): T | undefined => {
     try {
@@ -116,7 +116,7 @@ export function loadTeam(board: Board): Team {
   return { workers, takenFrom: [...new Set(takenFrom)] };
 }
 
-export function setPaused(board: Board, name: string, paused: boolean): Team {
+export function setPaused(board: BoardSettings, name: string, paused: boolean): Team {
   if (!loadTeam(board).workers.some((worker) => worker.name === name)) throw new Error(`No worker is named "${name}"`);
   const path = join(workersDir, `${name}.toml`);
   const text = readFileSync(path, "utf8");
