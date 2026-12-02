@@ -2,7 +2,7 @@ import { existsSync, readdirSync } from "node:fs";
 import { basename, join } from "node:path";
 import { z } from "zod";
 import { loadToml, missingOr, text } from "./board.ts";
-import type { Board } from "./board.ts";
+import type { Board, CardSummary } from "./board.ts";
 import { jobsDir, workersDir } from "./paths.ts";
 
 const model = text.min(1, { error: "must name a model as provider/id" });
@@ -34,6 +34,16 @@ export type Worker = {
 };
 
 export type Team = { workers: Worker[] };
+export type WorkerListing = Worker & { holds: CardSummary | null };
+export type WorkerDetails = WorkerListing & { canTake: CardSummary[] };
+
+export function canTake(worker: Worker, card: CardSummary): boolean {
+  return card.holder === null && worker.takesFrom.includes(card.column) && worker.requiresTags.every((tag) => card.tags.includes(tag));
+}
+
+export function listWorker(worker: Worker, cards: CardSummary[]): WorkerListing {
+  return { ...worker, holds: cards.find((card) => card.holder === worker.name) ?? null };
+}
 
 function tomlFiles(dir: string): string[] {
   if (!existsSync(dir)) return [];

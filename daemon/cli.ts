@@ -11,12 +11,13 @@ const usage = `Usage:
   mei schedule list|run|add|remove|enable|disable ...
   mei background add|watch|list|cancel ...
   mei board [show|add|comment|tag|untag|move] ...
+  mei worker list|show ...
   mei config [get <key> | set <key> <value>]
   mei update
 
 Connects to the running mei daemon; mei config and mei update also work while it is stopped.`;
 
-const modules: Record<string, string> = { config: "configure", memory: "forget", board: "cards" };
+const modules: Record<string, string> = { config: "configure", memory: "forget", board: "cards", worker: "staff" };
 
 await runCommand(async () => {
   const command = process.argv[2];
@@ -24,7 +25,7 @@ await runCommand(async () => {
     console.log(usage);
     return;
   }
-  if (!["chat", "history", "status", "reload", "memory", "dream", "listen", "schedule", "background", "board", "config", "update"].includes(command)) {
+  if (!["chat", "history", "status", "reload", "memory", "dream", "listen", "schedule", "background", "board", "worker", "config", "update"].includes(command)) {
     throw new Error(`Unknown command "${command}"\n\n${usage}`);
   }
   if ((command === "status" || command === "dream") && process.argv.length > 3) throw new Error(`Usage: mei ${command}`);
