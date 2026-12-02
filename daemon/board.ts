@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import type { DatabaseSync } from "node:sqlite";
 import { parse } from "smol-toml";
@@ -183,18 +184,21 @@ export class Board {
     return turn.worker;
   }
 
-  claim(id: number, worker: string, sessionId: string, token: string): Turn {
+  assign(worker: string, canTake: (card: CardSummary) => boolean): Turn {
     return inTransaction(this.db, () => {
-      const card = this.summary(id);
-      if (card.holder !== null) throw new Error(`#${id} is held by ${card.holder}`);
       const [held] = summaries(this.db, "WHERE holder = ?", worker);
       if (held) throw new Error(`${worker} already holds #${held.id}`);
+      const card = this.listCards().find(canTake);
+      if (!card) throw new Error(`${worker} has no card they can take`);
+      const { id } = card;
       const { movesTo } = columnNamed(this.settings, card.column);
       if (movesTo.length !== 1) throw new Error(`${card.column} must move to exactly one column to take a card`);
       const to = movesTo[0];
       this.db.prepare("UPDATE cards SET holder = ?, column_name = ? WHERE id = ?").run(worker, to, id);
       this.record(id, worker, { type: "claimed" });
       this.record(id, worker, { type: "moved", from: card.column, to });
+      const sessionId = randomUUID();
+      const token = randomUUID();
       const turnId = Number(this.db.prepare("INSERT INTO worker_turns (card_id, worker, session_id, token) VALUES (?, ?, ?, ?)")
         .run(id, worker, sessionId, token).lastInsertRowid);
       return { id: turnId, cardId: id, worker, sessionId, token, finishTo: null, finishSummary: null };
