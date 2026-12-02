@@ -58,13 +58,15 @@ export function loadBoard(path: string): Board {
 }
 
 export type CardChange =
-  | { type: "created"; column: string; title: string; description: string; tags: string[] };
+  | { type: "created"; column: string; title: string; description: string; tags: string[] }
+  | { type: "commented"; text: string };
 
 export type HistoryEntry = { at: number; actor: string; change: CardChange };
 export type CardSummary = { id: number; title: string; column: string; tags: string[]; holder: string | null };
 export type Card = CardSummary & { description: string; createdAt: number; history: HistoryEntry[] };
 export type ColumnListing = Column & { cards: CardSummary[] };
 export type NewCard = { title: string; description: string; tags: string[]; column?: string };
+export type CardEdit = { action: "comment"; id: number; text: string };
 
 function inTransaction<T>(db: DatabaseSync, work: () => T): T {
   db.exec("BEGIN IMMEDIATE");
@@ -111,13 +113,25 @@ export function addCard(db: DatabaseSync, board: Board, card: NewCard, actor: st
   });
 }
 
+function existing(db: DatabaseSync, id: number): CardSummary {
+  const [card] = summaries(db, "WHERE id = ?", id);
+  if (!card) throw new Error(`No card is numbered ${id}`);
+  return card;
+}
+
+export function editCard(db: DatabaseSync, edit: CardEdit, actor: string, now: number): void {
+  inTransaction(db, () => {
+    existing(db, edit.id);
+    record(db, edit.id, actor, { type: "commented", text: edit.text }, now);
+  });
+}
+
 export function listBoard(db: DatabaseSync, board: Board): ColumnListing[] {
   return board.columns.map((column) => ({ ...column, cards: summaries(db, "WHERE column_name = ? ORDER BY id", column.name) }));
 }
 
 export function getCard(db: DatabaseSync, id: number): Card {
-  const [summary] = summaries(db, "WHERE id = ?", id);
-  if (!summary) throw new Error(`No card is numbered ${id}`);
+  const summary = existing(db, id);
   const { description, createdAt } = db.prepare("SELECT description, created_at AS createdAt FROM cards WHERE id = ?").get(id) as
     { description: string; createdAt: number };
   const history = db.prepare("SELECT at, actor, change FROM card_history WHERE card_id = ? ORDER BY id").all(id)

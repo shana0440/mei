@@ -6,6 +6,7 @@ const usage = `Usage:
   mei board [--json]
   mei board show <card> [--json]
   mei board add "<title>" [--description <text>] [--tag <tag>]... [--column <column>]
+  mei board comment <card> "<text>"
 
 A card is its number, like 12 or #12. A new card goes to the first column unless --column names another.`;
 
@@ -30,6 +31,8 @@ function changed(change: CardChange): string {
   switch (change.type) {
     case "created":
       return `created in ${change.column}${change.tags.length ? ` with tags ${change.tags.join(", ")}` : ""}`;
+    case "commented":
+      return `commented:\n${change.text.replace(/^/gm, "    ")}`;
   }
 }
 
@@ -70,6 +73,11 @@ await runCommand(async () => {
       card: { title: args[0], description: values.description, tags: values.tag, column: values.column },
     });
     console.log(`Added #${id}`);
+    return;
+  }
+  if (action === "comment" && args.length === 2) {
+    await request({ type: "editCard", edit: { action: "comment", id: cardId(args[0]), text: args[1] } });
+    console.log(`Commented on #${cardId(args[0])}`);
     return;
   }
   throw new Error(usage);
