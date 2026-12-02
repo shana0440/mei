@@ -1,6 +1,6 @@
 import { EventEmitter, once } from "node:events";
 import { randomUUID } from "node:crypto";
-import { cpSync, mkdirSync, rmSync } from "node:fs";
+import { mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { runCommand } from "./client.ts";
 import { loadConfig } from "./config.ts";
@@ -18,7 +18,7 @@ import {
   takingOverScript,
 } from "./inbox.ts";
 import type { BackgroundTask, InboxEvent } from "./inbox.ts";
-import { chatSessionsDir, configPath, dbPath, home, logsDir, memoryDir, notebooksDir, socketPath, templateDir } from "./paths.ts";
+import { chatSessionsDir, configPath, dbPath, home, logsDir, memoryDir, notebooksDir, socketPath } from "./paths.ts";
 import { run } from "./runner.ts";
 import { maxScriptAttempts } from "./script.ts";
 import type { ScriptTask } from "./script.ts";
@@ -26,6 +26,7 @@ import { startScheduler } from "./scheduler.ts";
 import { changeSchedules } from "./schedules.ts";
 import { conversation, findSession, shortTermMemory } from "./sessions.ts";
 import { startServer } from "./server.ts";
+import { copyMissingToHome } from "./template.ts";
 import { listTimers, queueDream, setIdleTimer, syncTimers } from "./timers.ts";
 import { startWorker } from "./worker.ts";
 import type { Deps } from "./worker.ts";
@@ -33,7 +34,7 @@ import type { Deps } from "./worker.ts";
 const maxAttempts = 3;
 
 await runCommand(async () => {
-  cpSync(templateDir, home, { recursive: true, force: false });
+  copyMissingToHome();
   let config = loadConfig(configPath);
   mkdirSync(logsDir, { recursive: true });
   const db = openDb(dbPath);
