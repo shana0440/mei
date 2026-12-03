@@ -75,8 +75,8 @@ function describeLesson({ cause, title, lesson, evidence, notebook }: Lesson): s
   return `${title}  (${cause}, for notebooks/${notebook}.md)\n${lesson.replace(/^/gm, "    ")}\n    Because: ${evidence}`;
 }
 
-function printRetro({ account, lessons }: Retro): void {
-  console.log(account);
+function printRetro({ whatHappened, lessons }: Retro): void {
+  console.log(whatHappened);
   console.log(lessons.length === 0 ? "\nNo lessons to propose." : "\nProposed lessons:");
   for (const proposed of lessons) console.log(`\n${describeLesson(proposed)}`);
 }

@@ -16,7 +16,7 @@ const lesson = z.object({
   evidence: z.string().min(1),
   notebook: z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/),
 });
-const answer = z.object({ account: z.string(), lessons: z.array(lesson) });
+const answer = z.object({ whatHappened: z.string(), lessons: z.array(lesson) });
 
 export type Lesson = z.output<typeof lesson>;
 export type Retro = z.output<typeof answer>;
