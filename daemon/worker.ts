@@ -19,7 +19,7 @@ import {
 } from "./inbox.ts";
 import type { EventOf, EventType, InboxEvent, Step, StepOutput } from "./inbox.ts";
 import { commitMemory } from "./memory.ts";
-import { backgroundSkillPath, boardSkillPath, chatSessionsDir, dreamPromptPath, home, logsDir, summarizePromptPath } from "./paths.ts";
+import { backgroundSkillPath, boardSkillPath, cardRetroSkillPath, chatSessionsDir, dreamPromptPath, home, logsDir, summarizePromptPath } from "./paths.ts";
 import { fillPrompt } from "./prompts.ts";
 import { contextFor, findRole, firstWords, route } from "./router.ts";
 import { describeEnd, maxScriptAttempts, runScript, scriptFiles, watchScript } from "./script.ts";
@@ -66,7 +66,7 @@ ${watchHint}`;
 
 const boardHint = `## Task board
 
-When the user asks for work to be done, such as a change to code or a document, follow ${boardSkillPath} to put it on the task board in place of doing it or handing it to a background task, then tell the user which card you added. When the user answers a question from a card, follow it to put the answer on the card.`;
+When the user asks for work to be done, such as a change to code or a document, follow ${boardSkillPath} to put it on the task board in place of doing it or handing it to a background task, then tell the user which card you added. When the user answers a question from a card, follow it to put the answer on the card. When the user asks for a retro on a card, follow ${cardRetroSkillPath}.`;
 
 const inBackground = `You are running as a background task: the user is not here to answer questions, so decide for yourself and report what you did.
 

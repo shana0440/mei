@@ -351,6 +351,10 @@ Ask mei to add a job or a worker and it follows the `add-job` or `add-worker` sk
 
 `mei board` marks a card that no worker can take when it sits in a column some job or worker takes from. That means it is missing a tag, or every worker who could take it is paused. `mei board add` says so too when no worker can take the card it added. `mei worker list` and `show` print JSON with `--json`, and so does `mei board`, with `nobodyCanTake` on each card.
 
+### Retro
+
+Nothing is learned from a card on its own. To learn from one, such as a card that went back from review, ask mei for a retro on it, and it follows the `card-retro` skill in the home. It reads the card's comments and history, the session of every worker who took it and the conversation that added it, and follows the sub-cards a worker split it into where they matter. It tells apart a card that was missing information, a split into sub-cards that lost part of the work, and a worker's mistake, and proposes lessons for the next cards, each citing what happened. Talk them over; only the lessons you approve go into `notebooks/`, which mei reads when it writes cards. A retro changes no card, job or worker. An existing home gets the skill from `mei update`.
+
 ## Receiving results
 
 A program receives the result of each scheduled run and background task, and each card sent to attention or finished by a worker into a column with `notify = true`, as it finishes by subscribing to the daemon. `npm run listen` is such a subscriber: it prints every result as one JSON line, with the answer in `result`, or the reason in `error` when the run failed. When a background task starts, it also prints a line with `"status":"running"`, so a program can show what is running; the result of that task comes later on a line of its own. A card report has the card's `cardId`, `title`, `column`, the worker's or mei's `summary`, `waitsForUser`, true in attention, and `takenFrom`, the column the last worker took it from, in `payload`; other moves stay in the card's history.
