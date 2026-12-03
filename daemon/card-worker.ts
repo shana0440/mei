@@ -29,13 +29,12 @@ export class Worker {
     return this.current !== undefined;
   }
 
-  work(brief: Brief, card: CardDetails, columns: Column[]): Promise<RunEnd> {
-    const allowed = columns.find((column) => column.name === card.column)?.movesTo ?? [];
+  work(brief: Brief, card: CardDetails, columns: Column[], allowed: string[]): Promise<RunEnd> {
     return this.start([
       "Take this card through one turn.",
       `Card with its comments and history (JSON):\n${JSON.stringify(card, null, 2)}`,
       `Board columns and descriptions (JSON):\n${JSON.stringify(columns, null, 2)}`,
-      `You may finish to: ${allowed.join(", ") || "no column; report the problem in a comment"}.`,
+      `You may finish to: ${allowed.join(", ")}.`,
     ].join("\n\n"), brief);
   }
 

@@ -113,10 +113,14 @@ export class Board {
     return { from, to };
   }
 
+  movesFrom(from: string): string[] {
+    return [...new Set([...this.column(from).movesTo, this.settings.attention])];
+  }
+
   checkMove(cardId: number, to: string): Move {
     const from = this.columnOf(cardId);
-    const { movesTo } = this.column(from);
-    if (!movesTo.includes(to)) throw new Error(`#${cardId} can't move from ${from} to ${to}; it can move to ${movesTo.join(", ") || "no other column"}`);
+    const allowed = this.movesFrom(from);
+    if (!allowed.includes(to)) throw new Error(`#${cardId} can't move from ${from} to ${to}; it can move to ${allowed.join(", ")}`);
     return { from, to };
   }
 

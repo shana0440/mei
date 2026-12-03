@@ -277,7 +277,7 @@ run_timeout_minutes = 120      # stop one worker run after this long
 
 [columns.TODO]                 # one table per column, in the order mei board shows them
 description = "Cards ready for a worker."
-moves_to = ["DOING"]           # the columns a worker may move a card to from here; left out means none
+moves_to = ["DOING"]           # the columns a worker may move a card to from here, besides attention; left out means none
 notify = false                 # report through listen each card a worker finishes into this column; left out means false
 ```
 
@@ -293,7 +293,7 @@ mei board tag 12 ready-for-agent            # untag removes tags
 mei board move 12 DONE
 ```
 
-You can move a card to any column, except a card a worker holds. A worker holds one card at a time, a card has one holder at a time, and the worker releases it by finishing it into a column its column `moves_to`, with a summary for whoever comes next. Every change, with who made it and when, is in `mei board show`.
+You can move a card to any column, except a card a worker holds. A worker holds one card at a time, a card has one holder at a time, and the worker releases it by finishing it into a column its column `moves_to` or into attention, with a summary for whoever comes next. Every change, with who made it and when, is in `mei board show`.
 
 `mei board`, `mei board show` and `mei board tags` print JSON with `--json`, for programs such as a board UI.
 

@@ -1,6 +1,7 @@
 # The task board. Each [columns.<name>] is a stage a card can be in, in the
 # order mei board shows them. Workers move a card only to a column listed in
-# moves_to; you can move a card to any column unless a worker holds it.
+# moves_to, or to attention; you can move a card to any column unless a worker
+# holds it.
 # Set notify = true on a column to have mei listen report each card a worker
 # finishes into it.
 # Run mei reload after editing; an invalid board is rejected and the old one kept.

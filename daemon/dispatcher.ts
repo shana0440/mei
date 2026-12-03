@@ -139,7 +139,9 @@ export class Dispatcher {
       if (worker.running || holders.has(name) || this.recovering.has(name) || this.removed.has(name)) continue;
       try {
         const claim = this.claim(worker.settings);
-        if (claim) this.supervise(worker, claim, (brief) => worker.work(brief, this.card(claim.cardId), this.board.settings.columns));
+        if (!claim) continue;
+        const card = this.card(claim.cardId);
+        this.supervise(worker, claim, (brief) => worker.work(brief, card, this.board.settings.columns, this.board.movesFrom(card.column)));
       } catch (error) {
         console.error(`Could not start ${name}: ${(error as Error).message}`);
       }
