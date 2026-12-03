@@ -327,6 +327,7 @@ mei worker pause bob     # Bob takes no new cards; writes paused = true in worke
 mei worker resume bob
 mei worker run bob       # Bob takes his oldest card and works one turn
 mei worker stop bob      # interrupt Bob's run; he is resumed once to comment and finish his card
+mei worker stop bob --kill   # stop Bob with no resume; his card goes to attention
 ```
 
 `mei worker run` claims the oldest card the worker can take and moves it to the column it moves to. The worker runs beside chat in a fresh session in mei's home, with the job's and worker's instructions, the card, its comments and history, and the board's columns. It does not get mei's home `AGENTS.md`, memory or notebooks. While running, the worker comments on the card with `mei board comment` and ends its turn with:
@@ -337,7 +338,7 @@ mei board finish 12 --to REVIEW --summary "What was done and what remains"
 
 Only a running worker can finish its own card. A column the card can't move to is rejected with the columns it can. When the run ends, mei applies the finish and releases the card. A run without a valid finish is resumed in the same session up to `corrective_resumes` times, then the card goes to attention with a comment saying why. `run_timeout_minutes` stops a run and the same check applies. Runs of every worker on a card count toward `max_runs_per_card`.
 
-`mei worker stop` interrupts the worker's run and waits for it to exit. If the worker had already finished the card, the finish is applied; otherwise the same session is resumed once, told to comment what it did and finish the card. If that run doesn't finish it either, the card goes to attention. The resume counts toward `max_runs_per_card`.
+`mei worker stop` interrupts the worker's run and waits for it to exit. If the worker had already finished the card, the finish is applied; otherwise the same session is resumed once, told to comment what it did and finish the card. If that run doesn't finish it either, the card goes to attention. The resume counts toward `max_runs_per_card`. With `--kill`, the worker is not resumed and the card goes to attention, even if the worker had finished it.
 
 A turn outlives a restart of the daemon. When mei starts, it stops what is left of each held card's run, every process started with that turn, and makes sure they have exited. If the worker had already finished the card, mei applies the finish; otherwise it resumes the same session to continue the card, and that run counts toward `max_runs_per_card` like any other. If a process won't exit, the card stays held and mei comments which processes are left; stop them and run `mei reload` to try again.
 

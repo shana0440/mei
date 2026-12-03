@@ -9,7 +9,7 @@ import { home, logsDir, workerSessionsDir } from "./paths.ts";
 import { run } from "./runner.ts";
 
 type Brief = { card: CardDetails; columns: Column[]; waitingForUser: string; logFile: string };
-type Turn = { claim: Claim; stopped: boolean; controller: AbortController; run?: Promise<string> };
+type Turn = { claim: Claim; stop?: "finish" | "kill"; controller: AbortController; run?: Promise<string> };
 
 const openings = {
   work: "Take this card through one turn.",
@@ -63,11 +63,16 @@ ${this.settings.instructions}`,
 
 async function takeTurn(dispatcher: Dispatcher, board: Board, worker: CardWorker, turn: Turn, limits: BoardSettings, opening: string): Promise<void> {
   const { claim } = turn;
+  const killed = `${claim.worker} was stopped with mei worker stop --kill`;
   let next = opening;
   let failure: string | undefined;
   for (let resumesLeft = limits.correctiveResumes; ; resumesLeft--) {
-    if (turn.stopped) {
-      turn.stopped = false;
+    if (turn.stop === "kill") {
+      failure = killed;
+      break;
+    }
+    if (turn.stop === "finish") {
+      turn.stop = undefined;
       next = openings.stopped;
       resumesLeft = 0;
     }
@@ -81,6 +86,10 @@ async function takeTurn(dispatcher: Dispatcher, board: Board, worker: CardWorker
     turn.controller = new AbortController();
     turn.run = worker.run(next, brief, turn.controller.signal).catch((thrown: Error) => thrown.message);
     const error = await turn.run;
+    if (turn.stop === "kill") {
+      dispatcher.failRun(runId, killed);
+      continue;
+    }
     try {
       if (dispatcher.release(claim)) return;
       failure = error ? `${error}; the run ended without a valid finish` : "The run ended without a valid finish";
@@ -88,7 +97,7 @@ async function takeTurn(dispatcher: Dispatcher, board: Board, worker: CardWorker
       failure = `The recorded finish is no longer valid: ${(invalid as Error).message}`;
     }
     dispatcher.failRun(runId, failure);
-    if (turn.stopped) continue;
+    if (turn.stop) continue;
     if (resumesLeft <= 0) break;
     next = finishNow(failure);
   }
@@ -121,7 +130,7 @@ async function stopLeftovers(token: string): Promise<number[]> {
 export function startTurns(dispatcher: Dispatcher, board: Board, currentTeam: () => Team) {
   const running = new Map<string, Turn>();
   const hold = (claim: Claim): Turn => {
-    const turn = { claim, stopped: false, controller: new AbortController() };
+    const turn: Turn = { claim, controller: new AbortController() };
     running.set(claim.worker, turn);
     return turn;
   };
@@ -165,7 +174,7 @@ export function startTurns(dispatcher: Dispatcher, board: Board, currentTeam: ()
           .then((settings) => (settings ? begin(settings, turn, openings.continue) : running.delete(claim.worker)));
       }
     },
-    async stop(name: string): Promise<{ cardId: number }> {
+    async stop(name: string, kill: boolean): Promise<{ cardId: number }> {
       const turn = running.get(name);
       if (!turn) {
         const held = dispatcher.heldCards().find((claim) => claim.worker === name);
@@ -173,7 +182,7 @@ export function startTurns(dispatcher: Dispatcher, board: Board, currentTeam: ()
         if (!currentTeam().workers.some((worker) => worker.name === name)) throw new Error(`No worker is named "${name}"`);
         throw new Error(`${name} is not working on a card`);
       }
-      turn.stopped = true;
+      turn.stop = kill ? "kill" : (turn.stop ?? "finish");
       turn.controller.abort();
       await turn.run;
       return { cardId: turn.claim.cardId };

@@ -9,7 +9,7 @@ const usage = `Usage:
   mei worker pause <name>
   mei worker resume <name>
   mei worker run <name> [--json]
-  mei worker stop <name>
+  mei worker stop <name> [--kill]
 
 Workers are the files in workers/ in mei's home, each doing a job from jobs/. Run mei reload after editing them.`;
 
@@ -38,7 +38,7 @@ function printWorker(worker: WorkerDetails): void {
 }
 
 await runCommand(async () => {
-  const { values, positionals } = parseArgs({ allowPositionals: true, options: { json: { type: "boolean" } } });
+  const { values, positionals } = parseArgs({ allowPositionals: true, options: { json: { type: "boolean" }, kill: { type: "boolean" } } });
   const [action, ...args] = positionals;
   const print = <T>(reply: T, asText: (reply: T) => void) => (values.json ? console.log(JSON.stringify(reply, null, 2)) : asText(reply));
   if (action === "list" && args.length === 0) {
@@ -55,8 +55,9 @@ await runCommand(async () => {
     return;
   }
   if (action === "stop" && args.length === 1) {
-    const { cardId } = await request({ type: "stopWorker", name: args[0] });
-    console.log(`Stopped ${args[0]}; they are resumed once to comment and finish #${cardId}`);
+    const kill = values.kill ?? false;
+    const { cardId } = await request({ type: "stopWorker", name: args[0], kill });
+    console.log(kill ? `Stopped ${args[0]}; #${cardId} goes to attention` : `Stopped ${args[0]}; they are resumed once to comment and finish #${cardId}`);
     return;
   }
   if ((action === "pause" || action === "resume") && args.length === 1) {
