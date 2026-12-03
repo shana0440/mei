@@ -14,7 +14,6 @@ const column = z.strictObject({
 
 const boardFile = z.strictObject({
   attention: text,
-  help_tag: text.default("needs-user"),
   max_runs_per_card: z.number().int().positive().default(20),
   corrective_resumes: z.number().int().nonnegative().default(1),
   run_timeout_minutes: z.number().positive().finite().default(120),
@@ -28,9 +27,8 @@ const boardFile = z.strictObject({
       ctx.addIssue({ code: "custom", path: ["columns", name, "moves_to"], message: `"${target}" is not a column` });
     }
   }
-}).transform(({ attention, help_tag, max_runs_per_card, corrective_resumes, run_timeout_minutes, columns }) => ({
+}).transform(({ attention, max_runs_per_card, corrective_resumes, run_timeout_minutes, columns }) => ({
   attention,
-  helpTag: help_tag,
   maxRunsPerCard: max_runs_per_card,
   correctiveResumes: corrective_resumes,
   runTimeoutMinutes: run_timeout_minutes,

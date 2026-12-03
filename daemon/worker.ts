@@ -17,7 +17,7 @@ import {
   stepAfter,
   waitingAt,
 } from "./inbox.ts";
-import type { BackgroundTask, CardQuestion, CardReport, InboxEvent, Step, StepOutput } from "./inbox.ts";
+import type { BackgroundTask, CardReport, InboxEvent, Step, StepOutput } from "./inbox.ts";
 import { commitMemory } from "./memory.ts";
 import { backgroundSkillPath, boardSkillPath, chatSessionsDir, dreamPromptPath, home, logsDir, summarizePromptPath } from "./paths.ts";
 import { fillPrompt } from "./prompts.ts";
@@ -180,7 +180,6 @@ function aboutOf({ type, payload, runAt }: InboxEvent): About {
   if (type === "user.message") return { message: (payload as { text: string }).text };
   if (type === "timer.fired") return { schedule: (payload as ScheduledJob).name };
   if (type === "task.script") return { script: (payload as ScriptTask).command };
-  if (type === "card.question") return { card: (payload as CardQuestion).title };
   if (type === "card.report") return { card: (payload as CardReport).title, column: (payload as CardReport).column };
   const { text, say } = payload as BackgroundTask;
   if (!say) return { task: text };
@@ -224,14 +223,6 @@ const agentWorkByType: Record<string, Work | undefined> = {
       newTopic: firstWords(command),
       prompt: `The script you started with \`mei background watch\` has ended: \`${command}\`, run in ${folder}. ${event.handoff}\n\nCheck whether it did what it was meant to do. ${next} Then report to the user what came of it.`,
       instructions: inBackground,
-    });
-  },
-  "card.question": (event, deps, signal) => {
-    const { cardId, title, sessionId, helpTag } = event.payload as CardQuestion;
-    return resumeSession(event, deps, signal, {
-      sessionId,
-      newTopic: title,
-      prompt: `A worker on card #${cardId} "${title}" on the task board needs the user's answer, and the card waits until it has one. Run \`mei board show ${cardId}\` for the question and what led to it, then ask the user, with what they need to answer and the card's number. When they answer, put the answer on the card and remove its ${helpTag} tag as ${boardSkillPath} says.`,
     });
   },
   "card.report": (event, deps, signal) => {

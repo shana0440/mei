@@ -23,8 +23,8 @@ function cardId(text: string | undefined): number {
   return id;
 }
 
-function line({ id, title, tags, holder, waitingForUser, nobodyCanTake }: MarkedCard): string {
-  const state = holder !== null ? `held by ${holder}` : waitingForUser ? "waiting for the user" : nobodyCanTake ? "no worker can take it" : "";
+function line({ id, title, tags, holder, nobodyCanTake }: MarkedCard): string {
+  const state = holder !== null ? `held by ${holder}` : nobodyCanTake ? "no worker can take it" : "";
   return [`  #${id}`, title, tags.join(", "), state].filter(Boolean).join("  ");
 }
 

@@ -11,7 +11,7 @@ import { canTake } from "./jobs.ts";
 import type { Team, WorkerSettings } from "./jobs.ts";
 import { logsDir } from "./paths.ts";
 
-export type CardSummary = { id: number; title: string; column: string; tags: string[]; holder: string | null; waitingForUser: boolean };
+export type CardSummary = { id: number; title: string; column: string; tags: string[]; holder: string | null };
 export type CardDetails = CardContent & CardSummary;
 export type ColumnListing = Column & { cards: CardSummary[] };
 export type CardRequest = NewCard & { column?: string };
@@ -34,10 +34,7 @@ const selectClaim = `SELECT id, card_id AS cardId, worker, session_id AS session
 
 type NextRun = (brief: Brief) => Promise<RunEnd>;
 
-export type BoardNews = {
-  ask: (card: CardDetails) => void;
-  report: (card: CardDetails, summary: string) => void;
-};
+type Report = (card: CardDetails, summary: string) => void;
 
 function logStillHeld(claim: Claim) {
   return (error: Error) => console.error(`Worker ${claim.worker} on #${claim.cardId}: ${error.message}; the card stays held`);
@@ -49,12 +46,12 @@ export class Dispatcher {
   private readonly workers = new Map<string, Worker>();
   private readonly recovering = new Map<string, Promise<void>>();
   private readonly removed = new Set<string>();
-  private readonly news: BoardNews;
+  private readonly report: Report;
 
-  constructor(db: DatabaseSync, board: Board, news: BoardNews) {
+  constructor(db: DatabaseSync, board: Board, report: Report) {
     this.db = db;
     this.board = board;
-    this.news = news;
+    this.report = report;
   }
 
   listCards(): CardSummary[] {
@@ -186,7 +183,7 @@ export class Dispatcher {
       const runId = this.startRun(claim);
       const { error, interruption } = await next({
         claim,
-        helpTag: limits.helpTag,
+        attention: limits.attention,
         logFile: join(logsDir, `worker-${runId}.jsonl`),
         timeoutMinutes: limits.runTimeoutMinutes,
       });
@@ -266,8 +263,7 @@ export class Dispatcher {
     if (summary === undefined) return false;
     this.dropIfRemoved(claim.worker);
     const card = this.card(claim.cardId);
-    if (card.waitingForUser) this.news.ask(card);
-    else if (card.column === this.board.settings.attention || this.board.column(card.column).notify) this.news.report(card, `${claim.worker}: ${summary}`);
+    if (card.column === this.board.settings.attention || this.board.column(card.column).notify) this.report(card, `${claim.worker}: ${summary}`);
     return true;
   }
 
@@ -282,7 +278,7 @@ export class Dispatcher {
       this.end(claim);
     });
     this.dropIfRemoved(claim.worker);
-    this.news.report(this.card(claim.cardId), summary);
+    this.report(this.card(claim.cardId), summary);
   }
 
   private dropIfRemoved(name: string): void {
@@ -333,8 +329,7 @@ export class Dispatcher {
   private summary(cardId: number): CardSummary {
     const card = Card.find(this.db, cardId);
     const { tags } = card;
-    const waitingForUser = tags.includes(this.board.settings.helpTag);
-    return { id: card.id, title: card.title, column: this.board.columnOf(card.id), tags, holder: this.holderOf(card.id), waitingForUser };
+    return { id: card.id, title: card.title, column: this.board.columnOf(card.id), tags, holder: this.holderOf(card.id) };
   }
 
   private end(claim: Claim): void {
