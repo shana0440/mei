@@ -351,7 +351,7 @@ Ask mei to add a job or a worker and it follows the `add-job` or `add-worker` sk
 
 ### Retro
 
-Nothing is learned from a card on its own. When you want to learn from one, such as a card that went back from review, hold a retro on it:
+Nothing is learned from a card on its own. When you want to learn from one, such as a card that went back from review, hold a retro on it. When mei tells you about a card that went back to an earlier column, it suggests one, and leaves running it to you:
 
 ```sh
 mei board retro 12                          # propose lessons from #12 and the sub-cards its workers added, then pick which to keep

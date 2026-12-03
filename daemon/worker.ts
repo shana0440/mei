@@ -245,7 +245,7 @@ const agentWorkByType: AgentWork = {
     return resumeSession(event, deps, signal, {
       sessionId,
       newTopic: title,
-      prompt: `Card #${cardId} "${title}" on the task board moved to ${column}: ${summary}\n\nRun \`mei board show ${cardId}\` for its comments and history, then tell the user what happened, with the card's number.${decide}`,
+      prompt: `Card #${cardId} "${title}" on the task board moved to ${column}: ${summary}\n\nRun \`mei board show ${cardId}\` for its comments and history, then tell the user what happened, with the card's number. When its history shows it went back to an earlier column, suggest the user hold a retro to learn from it by running \`mei board retro ${cardId}\` in their terminal, where they pick the lessons to keep.${decide}`,
     });
   },
   "timer.fired": async (event, deps) => {
