@@ -8,7 +8,7 @@ import { stopLeftovers, Worker } from "./card-worker.ts";
 import type { Brief, Interruption, RunEnd } from "./card-worker.ts";
 import { inTransaction } from "./db.ts";
 import { canTake } from "./jobs.ts";
-import type { Team } from "./jobs.ts";
+import type { Team, WorkerSettings } from "./jobs.ts";
 import { logsDir } from "./paths.ts";
 
 export type CardSummary = { id: number; title: string; column: string; tags: string[]; holder: string | null };
@@ -131,7 +131,7 @@ export class Dispatcher {
     for (const [name, worker] of this.workers) {
       if (worker.running || holders.has(name) || this.recovering.has(name) || this.removed.has(name)) continue;
       try {
-        const claim = this.claim(name, (card) => canTake(worker.settings, card));
+        const claim = this.claim(worker.settings);
         if (claim) this.supervise(worker, claim, (brief) => worker.work(brief, this.card(claim.cardId), this.board.settings.columns));
       } catch (error) {
         console.error(`Could not start ${name}: ${(error as Error).message}`);
@@ -224,9 +224,10 @@ export class Dispatcher {
     this.supervise(worker, claim, (brief) => (rejected ? worker.finishNow(brief, rejected) : worker.continue(brief)));
   }
 
-  private claim(worker: string, canTake: (card: CardSummary) => boolean): Claim | undefined {
+  private claim(settings: WorkerSettings): Claim | undefined {
+    const worker = settings.name;
     return inTransaction(this.db, () => {
-      const candidate = this.listCards().find(canTake);
+      const candidate = this.listCards().find((card) => canTake(settings, card));
       if (!candidate) return undefined;
       const { movesTo } = this.board.column(candidate.column);
       if (movesTo.length !== 1) throw new Error(`${candidate.column} must move to exactly one column to take a card`);
