@@ -13,7 +13,8 @@ import type { Team, WorkerSettings } from "./jobs.ts";
 import { logsDir } from "./paths.ts";
 
 export type CardSummary = { id: number; title: string; column: string; tags: string[]; holder: string | null };
-export type CardDetails = CardContent & CardSummary;
+export type WorkerTurn = { worker: string; sessionId: string };
+export type CardDetails = CardContent & CardSummary & { turns: WorkerTurn[] };
 export type ColumnListing = Column & { cards: CardSummary[] };
 export type CardRequest = NewCard & { column?: string };
 export type CardEdit =
@@ -71,7 +72,8 @@ export class Dispatcher {
   }
 
   card(id: number): CardDetails {
-    return { ...Card.find(this.db, id).content(), ...this.summary(id) };
+    const turns = this.db.prepare("SELECT worker, session_id AS sessionId FROM claims WHERE card_id = ? ORDER BY id").all(id) as WorkerTurn[];
+    return { ...Card.find(this.db, id).content(), ...this.summary(id), turns };
   }
 
   create({ column, ...fields }: CardRequest, actor: string): number {
