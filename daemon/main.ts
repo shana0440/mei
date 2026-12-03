@@ -263,6 +263,7 @@ await runCommand(async () => {
       return { worker: { ...listWorker(worker, all), canTake: all.filter((card) => canTake(worker, card)) } };
     },
     runWorker: ({ name }) => turns.start(name),
+    stopWorker: ({ name }) => turns.stop(name),
     pauseWorker: ({ name, paused }) => {
       team = setPaused(board.settings, name, paused);
       return {};

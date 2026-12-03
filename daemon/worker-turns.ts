@@ -9,10 +9,12 @@ import { home, logsDir, workerSessionsDir } from "./paths.ts";
 import { run } from "./runner.ts";
 
 type Brief = { card: CardDetails; columns: Column[]; waitingForUser: string; logFile: string };
+type Turn = { claim: Claim; stopped: boolean; controller: AbortController; run?: Promise<string> };
 
 const openings = {
   work: "Take this card through one turn.",
   continue: "mei restarted and stopped your run on this card. Continue the card where you left off.",
+  stopped: "The user stopped your run on this card. Comment what you did and what remains, then finish this card now with mei board finish.",
 };
 const finishNow = (failure: string) => `${failure}. Finish this card now with mei board finish.`;
 
@@ -31,7 +33,7 @@ class CardWorker {
     this.timeoutMinutes = timeoutMinutes;
   }
 
-  async run(opening: string, { card, columns, waitingForUser, logFile }: Brief): Promise<string> {
+  async run(opening: string, { card, columns, waitingForUser, logFile }: Brief, signal: AbortSignal): Promise<string> {
     const allowed = columns.find((column) => column.name === card.column)?.movesTo ?? [];
     const { error } = await run({
       prompt: [
@@ -53,15 +55,22 @@ ${this.settings.instructions}`,
       env: { MEI_HOME: home, [turnVariable]: this.claim.token },
       logFile,
       timeoutMinutes: this.timeoutMinutes,
+      signal,
     });
     return error;
   }
 }
 
-async function takeTurn(dispatcher: Dispatcher, board: Board, worker: CardWorker, claim: Claim, limits: BoardSettings, opening: string): Promise<void> {
+async function takeTurn(dispatcher: Dispatcher, board: Board, worker: CardWorker, turn: Turn, limits: BoardSettings, opening: string): Promise<void> {
+  const { claim } = turn;
   let next = opening;
   let failure: string | undefined;
   for (let resumesLeft = limits.correctiveResumes; ; resumesLeft--) {
+    if (turn.stopped) {
+      turn.stopped = false;
+      next = openings.stopped;
+      resumesLeft = 0;
+    }
     if (dispatcher.runsOn(claim.cardId) >= limits.maxRunsPerCard) {
       failure = failure ? `${failure}; the card reached max_runs_per_card` : "The card reached max_runs_per_card";
       break;
@@ -69,7 +78,9 @@ async function takeTurn(dispatcher: Dispatcher, board: Board, worker: CardWorker
     const runId = dispatcher.startRun(claim);
     const { columns, waitingForUser } = board.settings;
     const brief = { card: dispatcher.card(claim.cardId), columns, waitingForUser, logFile: join(logsDir, `worker-${runId}.jsonl`) };
-    const error = await worker.run(next, brief).catch((thrown: Error) => thrown.message);
+    turn.controller = new AbortController();
+    turn.run = worker.run(next, brief, turn.controller.signal).catch((thrown: Error) => thrown.message);
+    const error = await turn.run;
     try {
       if (dispatcher.release(claim)) return;
       failure = error ? `${error}; the run ended without a valid finish` : "The run ended without a valid finish";
@@ -77,6 +88,7 @@ async function takeTurn(dispatcher: Dispatcher, board: Board, worker: CardWorker
       failure = `The recorded finish is no longer valid: ${(invalid as Error).message}`;
     }
     dispatcher.failRun(runId, failure);
+    if (turn.stopped) continue;
     if (resumesLeft <= 0) break;
     next = finishNow(failure);
   }
@@ -107,10 +119,16 @@ async function stopLeftovers(token: string): Promise<number[]> {
 }
 
 export function startTurns(dispatcher: Dispatcher, board: Board, currentTeam: () => Team) {
-  const running = new Set<string>();
-  const begin = (settings: Worker, claim: Claim, opening: string) => {
+  const running = new Map<string, Turn>();
+  const hold = (claim: Claim): Turn => {
+    const turn = { claim, stopped: false, controller: new AbortController() };
+    running.set(claim.worker, turn);
+    return turn;
+  };
+  const begin = (settings: Worker, turn: Turn, opening: string) => {
+    const { claim } = turn;
     const limits = board.settings;
-    void takeTurn(dispatcher, board, new CardWorker(settings, claim, limits.runTimeoutMinutes), claim, limits, opening)
+    void takeTurn(dispatcher, board, new CardWorker(settings, claim, limits.runTimeoutMinutes), turn, limits, opening)
       .catch((error) => console.error(`Worker ${claim.worker} on #${claim.cardId}: ${(error as Error).message}; the card stays held`))
       .finally(() => running.delete(claim.worker));
   };
@@ -136,17 +154,29 @@ export function startTurns(dispatcher: Dispatcher, board: Board, currentTeam: ()
       if (running.has(name)) throw new Error(`${name} is already running`);
       if (settings.paused) throw new Error(`${name} is paused; run mei worker resume ${name} first`);
       const claim = dispatcher.assign(name, (card) => canTake(settings, card));
-      running.add(name);
-      begin(settings, claim, openings.work);
+      begin(settings, hold(claim), openings.work);
       return { cardId: claim.cardId, sessionId: claim.sessionId };
     },
     recover(): void {
       for (const claim of dispatcher.heldCards().filter(({ worker }) => !running.has(worker))) {
-        running.add(claim.worker);
+        const turn = hold(claim);
         void workerToContinue(claim)
           .catch((error) => console.error(`Worker ${claim.worker} on #${claim.cardId}: ${(error as Error).message}; the card stays held`))
-          .then((settings) => (settings ? begin(settings, claim, openings.continue) : running.delete(claim.worker)));
+          .then((settings) => (settings ? begin(settings, turn, openings.continue) : running.delete(claim.worker)));
       }
+    },
+    async stop(name: string): Promise<{ cardId: number }> {
+      const turn = running.get(name);
+      if (!turn) {
+        const held = dispatcher.heldCards().find((claim) => claim.worker === name);
+        if (held) throw new Error(`${name} holds #${held.cardId} but is not running; mei board show ${held.cardId} says why, and mei reload tries to continue them`);
+        if (!currentTeam().workers.some((worker) => worker.name === name)) throw new Error(`No worker is named "${name}"`);
+        throw new Error(`${name} is not working on a card`);
+      }
+      turn.stopped = true;
+      turn.controller.abort();
+      await turn.run;
+      return { cardId: turn.claim.cardId };
     },
   };
 }
