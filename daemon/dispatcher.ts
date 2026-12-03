@@ -162,7 +162,6 @@ export class Dispatcher {
       const runId = this.startRun(claim);
       const { error, interruption } = await next({
         claim,
-        waitingForUser: this.board.settings.waitingForUser,
         logFile: join(logsDir, `worker-${runId}.jsonl`),
         timeoutMinutes: limits.runTimeoutMinutes,
       });
