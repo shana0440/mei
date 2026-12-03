@@ -114,6 +114,7 @@ const migrations = [
    INSERT INTO cards_without_placement SELECT id, title, description, created_at FROM cards;
    DROP TABLE cards;
    ALTER TABLE cards_without_placement RENAME TO cards`,
+  "ALTER TABLE cards ADD COLUMN session_id TEXT",
 ];
 
 export function openDb(path: string): DatabaseSync {

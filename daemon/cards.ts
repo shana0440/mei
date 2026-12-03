@@ -103,7 +103,7 @@ await runCommand(async () => {
   if (action === "add" && args.length === 1) {
     const { id, nobodyCanTake } = await request({
       type: "addCard",
-      card: { title: args[0], description: values.description, tags: values.tag, column: values.column },
+      card: { title: args[0], description: values.description, tags: values.tag, column: values.column, sessionId: process.env.PI_SESSION_ID },
     });
     console.log(nobodyCanTake ? `Added #${id}, but no worker can take it` : `Added #${id}`);
     return;

@@ -9,8 +9,16 @@ export type CardChange =
   | { type: "finished"; from: string; to: string; summary: string };
 
 export type HistoryEntry = { at: number; actor: string; change: CardChange };
-export type NewCard = { title: string; description: string; tags: string[] };
-export type CardContent = { id: number; title: string; description: string; tags: string[]; createdAt: number; history: HistoryEntry[] };
+export type NewCard = { title: string; description: string; tags: string[]; sessionId?: string };
+export type CardContent = {
+  id: number;
+  title: string;
+  description: string;
+  tags: string[];
+  sessionId: string | null;
+  createdAt: number;
+  history: HistoryEntry[];
+};
 
 export class Card {
   readonly id: number;
@@ -21,9 +29,9 @@ export class Card {
     this.id = id;
   }
 
-  static create(db: DatabaseSync, { title, description, tags }: NewCard): Card {
-    const id = Number(db.prepare("INSERT INTO cards (title, description, created_at) VALUES (?, ?, ?)")
-      .run(title, description, Date.now()).lastInsertRowid);
+  static create(db: DatabaseSync, { title, description, tags, sessionId }: NewCard): Card {
+    const id = Number(db.prepare("INSERT INTO cards (title, description, session_id, created_at) VALUES (?, ?, ?, ?)")
+      .run(title, description, sessionId ?? null, Date.now()).lastInsertRowid);
     const card = new Card(db, id);
     card.addTags(tags);
     return card;
@@ -43,12 +51,12 @@ export class Card {
   }
 
   content(): CardContent {
-    const { title, description, createdAt } = this.db.prepare(
-      "SELECT title, description, created_at AS createdAt FROM cards WHERE id = ?",
-    ).get(this.id) as { title: string; description: string; createdAt: number };
+    const { title, description, sessionId, createdAt } = this.db.prepare(
+      "SELECT title, description, session_id AS sessionId, created_at AS createdAt FROM cards WHERE id = ?",
+    ).get(this.id) as { title: string; description: string; sessionId: string | null; createdAt: number };
     const history = this.db.prepare("SELECT at, actor, change FROM card_history WHERE card_id = ? ORDER BY id").all(this.id)
       .map(({ at, actor, change }) => ({ at, actor, change: JSON.parse(String(change)) }) as HistoryEntry);
-    return { id: this.id, title, description, tags: this.tags, createdAt, history };
+    return { id: this.id, title, description, tags: this.tags, sessionId, createdAt, history };
   }
 
   comment(actor: string, text: string): void {
