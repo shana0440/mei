@@ -1,9 +1,10 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { Column } from "./board.ts";
 import type { CardDetails, Claim } from "./dispatcher.ts";
 import type { WorkerSettings } from "./jobs.ts";
-import { home, workerSessionsDir } from "./paths.ts";
+import { home, workerPidsDir, workerSessionsDir } from "./paths.ts";
 import { run } from "./runner.ts";
 
 export type Interruption = "stop" | "kill";
@@ -77,9 +78,17 @@ ${instructions}`,
       logFile,
       timeoutMinutes,
       signal,
+      onStart: (pid) => {
+        mkdirSync(workerPidsDir, { recursive: true });
+        writeFileSync(pidFileOf(name), `${pid}\n`);
+      },
     });
     return error;
   }
+}
+
+function pidFileOf(worker: string): string {
+  return join(workerPidsDir, `${worker}.pid`);
 }
 
 function processesOf(claim: Claim): number[] {
@@ -94,6 +103,8 @@ function processesOf(claim: Claim): number[] {
 }
 
 export async function stopLeftovers(claim: Claim): Promise<number[]> {
+  const pidFile = pidFileOf(claim.worker);
+  if (!existsSync(pidFile)) return [];
   for (const signal of ["SIGTERM", "SIGKILL"] as const) {
     for (const pid of processesOf(claim)) {
       try {
@@ -102,5 +113,7 @@ export async function stopLeftovers(claim: Claim): Promise<number[]> {
     }
     for (let waited = 0; waited < stopGraceMs && processesOf(claim).length > 0; waited += pollMs) await sleep(pollMs);
   }
-  return processesOf(claim);
+  const left = processesOf(claim);
+  if (left.length === 0) rmSync(pidFile);
+  return left;
 }
