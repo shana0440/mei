@@ -1,6 +1,6 @@
 ---
 name: board
-description: Hand work to the task board, where mei's workers do it. Use when the user asks for work to be done, such as a change to code or a document.
+description: Hand work to the task board, where mei's workers do it, and put the user's answers on its cards. Use when the user asks for work to be done, such as a change to code or a document, or answers a question from a card.
 ---
 
 # Board
@@ -25,3 +25,11 @@ The task board holds work as cards, in columns. mei hands each card to whoever d
 5. Answer the user right away with the card's number, its title and what you put in it, and end your turn: the work goes on without you.
 
 `mei board show <card>` shows a card with its comments and history.
+
+## Answers
+
+A worker that needs the user's answer tags its card, and mei has you ask the user. The card waits until the answer is on it. When the user answers:
+
+1. Comment the answer on the card in the user's words: `mei board comment <card> "<answer>"`.
+2. Remove the tag the worker added, which mei named when you asked: `mei board untag <card> <tag>`. The card goes back to work.
+3. Tell the user their answer is on the card.

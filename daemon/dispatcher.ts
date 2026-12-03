@@ -44,10 +44,12 @@ export class Dispatcher {
   private readonly workers = new Map<string, Worker>();
   private readonly recovering = new Map<string, Promise<void>>();
   private readonly removed = new Set<string>();
+  private readonly ask: (card: CardDetails) => void;
 
-  constructor(db: DatabaseSync, board: Board) {
+  constructor(db: DatabaseSync, board: Board, ask: (card: CardDetails) => void) {
     this.db = db;
     this.board = board;
+    this.ask = ask;
   }
 
   listCards(): CardSummary[] {
@@ -254,8 +256,11 @@ export class Dispatcher {
       this.end(claim);
       return true;
     });
-    if (released) this.dropIfRemoved(claim.worker);
-    return released;
+    if (!released) return false;
+    this.dropIfRemoved(claim.worker);
+    const card = this.card(claim.cardId);
+    if (card.waitingForUser) this.ask(card);
+    return true;
   }
 
   private sendToAttention(claim: Claim, reason: string): void {

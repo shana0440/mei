@@ -340,7 +340,7 @@ mei board finish 12 --to REVIEW --summary "What was done and what remains"
 
 Only a running worker can finish its own card. A column the card can't move to is rejected with the columns it can. When the run ends, mei applies the finish and releases the card. A run without a valid finish is resumed in the same session up to `corrective_resumes` times, then the card goes to attention with a comment saying why. `run_timeout_minutes` stops a run and the same check applies. Runs of every worker on a card count toward `max_runs_per_card`.
 
-A worker that needs your answer comments the question, tags the card with the board's `help_tag` and finishes it to the column the work continues from. No worker takes a card with that tag, and `mei board` marks it as waiting for you. Answer with `mei board comment` and remove the tag with `mei board untag`; the next worker who can take the card then starts on it with your answer in its comments.
+A worker that needs your answer comments the question, tags the card with the board's `help_tag` and finishes it to the column the work continues from. No worker takes a card with that tag, and `mei board` marks it as waiting for you. mei resumes the conversation that added the card, or starts one for a card added from a terminal, and that agent asks you the question through [`listen`](#receiving-results). Answer in chat, and the agent comments your answer on the card and removes the tag, following the `board` skill; `mei board comment` and `mei board untag` do the same by hand. The next worker who can take the card then starts on it with your answer in its comments.
 
 `mei worker stop` interrupts the worker's run and waits for it to exit. If the worker had already finished the card, the finish is applied; otherwise the same session is resumed once, told to comment what it did and finish the card. If that run doesn't finish it either, the card goes to attention. The resume counts toward `max_runs_per_card`. With `--kill`, the worker is not resumed and the card goes to attention, even if the worker had finished it.
 
@@ -352,7 +352,7 @@ Ask mei to add a job or a worker and it follows the `add-job` or `add-worker` sk
 
 ## Receiving results
 
-A program receives the result of each scheduled run and background task as it finishes by subscribing to the daemon. `npm run listen` is such a subscriber: it prints every result as one JSON line, with the answer in `result`, or the reason in `error` when the run failed. When a background task starts, it also prints a line with `"status":"running"`, so a program can show what is running; the result of that task comes later on a line of its own.
+A program receives the result of each scheduled run and background task, and each question a worker asks you, as it finishes by subscribing to the daemon. `npm run listen` is such a subscriber: it prints every result as one JSON line, with the answer in `result`, or the reason in `error` when the run failed. When a background task starts, it also prints a line with `"status":"running"`, so a program can show what is running; the result of that task comes later on a line of its own.
 
 For example, to opt into desktop notifications from the shell:
 

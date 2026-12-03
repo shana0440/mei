@@ -9,6 +9,7 @@ export type About =
   | { schedule: string }
   | { task: string }
   | { script: string }
+  | { card: string }
   | { reminder: true; minutesLate: number };
 
 type Voicing = { logFile: string; answer: string; about: About };
@@ -26,6 +27,9 @@ function task(about: About): string {
   }
   if ("script" in about) {
     return `A script started earlier for the user ended, and the agent that started it checked how it went; "script" is the command. ${asAside}`;
+  }
+  if ("card" in about) {
+    return `A worker on a card the user put on the task board needs their answer, and this asks for it; "card" is the card's title. ${asAside}`;
   }
   return `The user asked you to tell them this at this time. If "minutesLate" is more than a few minutes, say it comes late. ${asAside}`;
 }
