@@ -201,7 +201,7 @@ The command runs as soon as it is due; the prompt then waits its turn with the o
 
 Ask mei to schedule something and it writes the script or prompt and adds the schedule, following the `schedule` skill in the home.
 
-Every prompt run starts a fresh conversation that is not kept. A run that was due while the daemon was stopped happens once when the daemon starts.
+Every prompt run starts a fresh session, with its transcript kept in `state/sessions/chat/`. Cards, background tasks and watched scripts created through its tools keep that session as their origin, so their results can continue it. The session keeps the selected role, or an explicit model override; background tasks inherit that selection. Like chat sessions, it is summarized after `[idle].after_minutes` of inactivity and enters short-term memory for later conversations and dreams. Scheduled results alone do not become chat-routing candidates; a later card or script report can bring the session into chat. A run that was due while the daemon was stopped happens once when the daemon starts.
 
 A prompt file is plain text. mei replaces these placeholders before the run, and any other `{{name}}` fails the run:
 

@@ -154,13 +154,13 @@ const work: Record<Step, Work> = {
   },
   background: async (event, deps, signal) => {
     if (event.type !== "task.background") throw noStep(event, "background");
-    const { text, role: roleName, folder } = event.payload;
-    const role = findRole(deps.config, roleName);
+    const { text, role: roleName, model, folder } = event.payload;
+    const role = findRole(deps.config, roleName, model);
     const sessionId = randomUUID();
     keepSession(deps.db, event.id, { sessionId });
     const topic = firstWords(text);
     const context = contextFor(undefined, shortTermMemory(deps.db));
-    openSession(deps.db, { id: sessionId, topic, role: role.name, folder, context });
+    openSession(deps.db, { id: sessionId, topic, role: role.name, model, folder, context });
     const { ok, response, error } = await deps.run({
       prompt: text,
       cwd: folder,
@@ -205,9 +205,9 @@ const agentWorkByType: AgentWork = {
     const logFile = logFileOf(event);
     const onLine = (line: string) => deps.onLine(event.id, line);
 
-    const { sessionId, topic, role, folder, isNew, reason, context } = await route(deps, text);
+    const { sessionId, topic, role, modelOverride, folder, isNew, reason, context } = await route(deps, text);
     keepSession(deps.db, event.id, { sessionId });
-    openSession(deps.db, { id: sessionId, topic, role: role.name, folder, context });
+    openSession(deps.db, { id: sessionId, topic, role: role.name, model: modelOverride, folder, context });
     const routeLine = JSON.stringify({ type: "mei_route", sessionId, topic, role: role.name, folder, isNew, reason });
     appendFileSync(logFile, `${routeLine}\n`);
     onLine(routeLine);
@@ -255,8 +255,8 @@ const agentWorkByType: AgentWork = {
     if (!("prompt" in job)) throw noStep(event, "agent");
     const output = event.handoff;
     const sessionId = randomUUID();
-    const role = deps.config.roles.find((role) => role.model === job.model)?.name ?? deps.config.router.defaultRole;
-    openSession(deps.db, { id: sessionId, topic: job.name, role, folder: home, context: "" });
+    const role = findRole(deps.config, job.role).name;
+    openSession(deps.db, { id: sessionId, topic: job.name, role, model: job.role === undefined ? job.model : undefined, folder: home, context: "" });
     keepSession(deps.db, event.id, { sessionId });
     const { ok, response, error } = await deps.run({
       sessionId,
@@ -318,11 +318,11 @@ async function resumeSession(
   { sessionId, newTopic, prompt, instructions }: Resumption,
 ): Promise<StepOutput> {
   const session = findSession(deps.db, sessionId);
-  const role = findRole(deps.config, session?.role);
+  const role = findRole(deps.config, session?.role, session?.model);
   const topic = session?.topic ?? newTopic;
   const folder = session?.folder || home;
   const context = session?.context ?? contextFor(undefined, shortTermMemory(deps.db));
-  openSession(deps.db, { id: sessionId, topic, role: role.name, folder, context });
+  openSession(deps.db, { id: sessionId, topic, role: role.name, model: session?.model, folder, context });
   const { ok, response, error } = await deps.run({
     prompt,
     cwd: folder,
