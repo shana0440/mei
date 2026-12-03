@@ -21,7 +21,7 @@ import {
   recoverRunning,
   takingOverScript,
 } from "./inbox.ts";
-import type { BackgroundTask, CardReport, InboxEvent } from "./inbox.ts";
+import type { BackgroundTask, CardReport, EventType, InboxEvent } from "./inbox.ts";
 import { boardPath, chatSessionsDir, configPath, dbPath, home, logsDir, memoryDir, notebooksDir, socketPath } from "./paths.ts";
 import { holdRetro } from "./retro.ts";
 import { run } from "./runner.ts";
@@ -80,10 +80,10 @@ await runCommand(async () => {
     onLine: (eventId, line) => progress.emit(`line:${eventId}`, line),
     onStarted: (event) => progress.emit("started", event),
     onFinished: (event) => {
-      const origin = event.type === "task.background" ? (event.payload as BackgroundTask).origin
-        : event.type === "task.script" ? (event.payload as ScriptTask).sessionId : undefined;
-      const inSession = ["user.message", "task.background", "task.script", "card.report"].includes(event.type);
-      const sessions = inSession ? [event.sessionId, origin] : [];
+      const origin = event.type === "task.background" ? event.payload.origin
+        : event.type === "task.script" ? event.payload.sessionId : undefined;
+      const inSession: EventType[] = ["user.message", "task.background", "task.script", "card.report"];
+      const sessions = inSession.includes(event.type) ? [event.sessionId, origin] : [];
       for (const id of new Set(sessions)) {
         if (id && findSession(db, id)) setIdleTimer(db, id, Date.now() + config.idle.afterMinutes * 60_000);
       }
@@ -173,7 +173,7 @@ await runCommand(async () => {
     },
     watch: ({ command, folder, fromSession }) => {
       const sessionId = fromSession ?? randomUUID();
-      const takingOver = takingOverScript(db, sessionId)?.payload as ScriptTask | undefined;
+      const takingOver = takingOverScript(db, sessionId)?.payload;
       const attempt = (takingOver?.attempt ?? 0) + 1;
       if (attempt > maxScriptAttempts) {
         throw new Error(`This script was started ${maxScriptAttempts} times already; report to the user instead of starting it again`);

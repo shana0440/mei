@@ -1,15 +1,19 @@
 import type { DatabaseSync } from "node:sqlite";
-import type { Config, ScheduleSpec } from "./config.ts";
+import type { Config, ScheduledJob, ScheduleSpec } from "./config.ts";
 import { addEvent } from "./inbox.ts";
+import type { IdleSession } from "./inbox.ts";
 import { shortTermMemory } from "./sessions.ts";
 
 export type Timer = {
   id: number;
   name: string;
-  payload: unknown;
   dueAt: number;
   status: "active" | "done";
-} & ({ kind: "schedule" | "dream"; spec: ScheduleSpec } | { kind: "idle"; spec: {} });
+} & (
+  | { kind: "schedule"; spec: ScheduleSpec; payload: ScheduledJob }
+  | { kind: "dream"; spec: ScheduleSpec; payload: Record<string, never> }
+  | { kind: "idle"; spec: Record<string, never>; payload: IdleSession }
+);
 
 function findTimers(db: DatabaseSync, where: string, ...params: number[]): Timer[] {
   return db
@@ -60,7 +64,7 @@ export function setIdleTimer(db: DatabaseSync, sessionId: string, dueAt: number)
   db.prepare(
     `INSERT INTO timers (name, kind, spec, payload, due_at, status) VALUES (?, 'idle', '{}', ?, ?, 'active')
      ON CONFLICT (name) DO UPDATE SET due_at = excluded.due_at, status = 'active'`,
-  ).run(`idle:${sessionId}`, JSON.stringify({ sessionId }), dueAt);
+  ).run(`idle:${sessionId}`, JSON.stringify({ sessionId } satisfies IdleSession), dueAt);
 }
 
 export function listTimers(db: DatabaseSync): Timer[] {
