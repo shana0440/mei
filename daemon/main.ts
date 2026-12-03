@@ -9,6 +9,7 @@ import { loadConfig } from "./config.ts";
 import type { Config } from "./config.ts";
 import { openDb } from "./db.ts";
 import { canTake, listWorker, loadTeam, markCards, setPaused } from "./jobs.ts";
+import type { Team } from "./jobs.ts";
 import {
   addEvent,
   backgroundTasks,
@@ -32,7 +33,6 @@ import { startServer } from "./server.ts";
 import { copyMissingToHome } from "./template.ts";
 import { listTimers, queueDream, setIdleTimer, syncTimers } from "./timers.ts";
 import { startWorker } from "./worker.ts";
-import { startTurns } from "./worker-turns.ts";
 import type { Deps } from "./worker.ts";
 
 const maxAttempts = 3;
@@ -51,9 +51,13 @@ await runCommand(async () => {
   const db = openDb(dbPath);
   const board = new Board(db, loadBoard(boardPath));
   board.checkFits(board.settings, boardPath);
-  let team = loadTeam(board.settings);
   const dispatcher = new Dispatcher(db, board);
-  const turns = startTurns(dispatcher, board, () => team);
+  let team: Team;
+  const setTeam = (next: Team) => {
+    team = next;
+    dispatcher.staff(next);
+  };
+  setTeam(loadTeam(board.settings));
   const progress = new EventEmitter();
   const deps: Deps = {
     db,
@@ -187,8 +191,8 @@ await runCommand(async () => {
       const nextTeam = loadTeam(nextBoard);
       apply(nextConfig);
       board.settings = nextBoard;
-      team = nextTeam;
-      turns.recover();
+      setTeam(nextTeam);
+      dispatcher.recover();
       return {};
     },
     schedules: () => {
@@ -262,10 +266,13 @@ await runCommand(async () => {
       const all = dispatcher.listCards();
       return { worker: { ...listWorker(worker, all), canTake: all.filter((card) => canTake(worker, card)) } };
     },
-    runWorker: ({ name }) => turns.start(name),
-    stopWorker: ({ name, kill }) => turns.stop(name, kill),
+    runWorker: ({ name }) => {
+      const { cardId, sessionId } = dispatcher.assign(name);
+      return { cardId, sessionId };
+    },
+    stopWorker: async ({ name, kill }) => ({ cardId: await dispatcher.stop(name, kill ? "kill" : "stop") }),
     pauseWorker: ({ name, paused }) => {
-      team = setPaused(board.settings, name, paused);
+      setTeam(setPaused(board.settings, name, paused));
       return {};
     },
     status: () => ({
@@ -275,6 +282,6 @@ await runCommand(async () => {
     }),
   });
 
-  turns.recover();
+  dispatcher.recover();
   console.log("mei daemon started");
 });
