@@ -349,18 +349,6 @@ Ask mei to add a job or a worker and it follows the `add-job` or `add-worker` sk
 
 `mei board` marks a card that no worker can take when it sits in a column some job or worker takes from. That means it is missing a tag, or every worker who could take it is paused. `mei board add` says so too when no worker can take the card it added. `mei worker list` and `show` print JSON with `--json`, and so does `mei board`, with `nobodyCanTake` on each card.
 
-### Retro
-
-Nothing is learned from a card on its own. When you want to learn from one, such as a card that went back from review, hold a retro on it.:
-
-```sh
-mei board retro 12                          # propose lessons from #12 and the sub-cards its workers added, then pick which to keep
-```
-
-The retro reads the card's comments and history, the session of every worker turn on it, resumes included, and the conversation that added it. A worker can split a card by adding sub-cards during its turn, so the retro reads those too, and theirs in turn. On a sub-card, the conversation is the turn of the worker that added it. For each place the work went off course, it tells apart a card that was missing information, a split into sub-cards that lost part of the work, and a worker's mistake, and proposes lessons for the agent who writes the next cards, each citing what happened. It only reads: it changes no card, job or worker. It runs with the model of the role of the conversation that added the card, or of `router.default_role`, and stops after `[background] timeout_minutes`. Its instructions are in `prompts/retro.md` in this checkout, and what it was given and its log are `state/logs/retro-<card>-<time>.json` and `.jsonl`.
-
-You then tick the lessons to keep, and only those are written into `notebooks/` in the home, each under its own heading in the notebook the retro picked for it, citing the card. The agent that writes cards reads the notebooks, so the next cards carry the lessons. Picking needs a terminal. `--json` prints the proposal as JSON and writes nothing.
-
 ## Receiving results
 
 A program receives the result of each scheduled run and background task, and each card sent to attention or finished by a worker into a column with `notify = true`, as it finishes by subscribing to the daemon. `npm run listen` is such a subscriber: it prints every result as one JSON line, with the answer in `result`, or the reason in `error` when the run failed. When a background task starts, it also prints a line with `"status":"running"`, so a program can show what is running; the result of that task comes later on a line of its own. A card report has the card's `cardId`, `title`, `column`, the worker's or mei's `summary`, `waitsForUser`, true in attention, and `takenFrom`, the column the last worker took it from, in `payload`; other moves stay in the card's history.
@@ -398,7 +386,7 @@ The daemon is the one long-lived process: it holds the message queue, fires sche
 | `npm run listen` | print the result of each scheduled run as it finishes |
 | `npm run schedule -- <list\|run\|add\|remove\|enable\|disable>` | [manage schedules](#managing-schedules) |
 | `npm run background -- <add\|watch\|list\|cancel>` | [run a task or watch a script in the background](#background-tasks) |
-| `npm run board -- [show\|tags\|add\|comment\|tag\|untag\|move\|retro]` | [use the task board](#task-board) |
+| `npm run board -- [show\|tags\|add\|comment\|tag\|untag\|move]` | [use the task board](#task-board) |
 | `npm run worker -- <list\|show\|pause\|resume>` | [see and pause workers](#workers) |
 | `npm run config -- [get <key> \| set <key> <value>]` | [change settings](#configuration) |
 | `npm run update` | [replace home files with newer ones from the template](#home) |
