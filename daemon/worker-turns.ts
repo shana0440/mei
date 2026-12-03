@@ -8,7 +8,7 @@ import { run } from "./runner.ts";
 import { stopLeftovers, turnVariable } from "./turn-processes.ts";
 
 type Brief = { card: CardDetails; columns: Column[]; waitingForUser: string; logFile: string };
-type Turn = { claim: Claim; stop?: "finish" | "kill"; controller: AbortController; run?: Promise<string> };
+type Turn = { claim: Claim; stop?: "finish" | "kill"; controller: AbortController; run?: Promise<unknown> };
 
 const openings = {
   work: "Take this card through one turn.",
@@ -81,8 +81,9 @@ async function takeTurn(dispatcher: Dispatcher, board: Board, worker: CardWorker
     const { columns, waitingForUser } = board.settings;
     const brief = { card: dispatcher.card(claim.cardId), columns, waitingForUser, logFile: join(logsDir, `worker-${runId}.jsonl`) };
     turn.controller = new AbortController();
-    turn.run = worker.run(next, brief, turn.controller.signal).catch((thrown: Error) => thrown.message);
-    const error = await turn.run;
+    const ended = worker.run(next, brief, turn.controller.signal).catch((thrown: Error) => thrown.message);
+    turn.run = ended;
+    const error = await ended;
     if (turn.stop === "kill") {
       dispatcher.failRun(runId, killed);
       continue;
@@ -151,23 +152,28 @@ export function startTurns(dispatcher: Dispatcher, board: Board, currentTeam: ()
     recover(): void {
       for (const claim of dispatcher.activeClaims().filter(({ worker }) => !running.has(worker))) {
         const turn = track(claim);
-        void continuation(claim)
+        turn.run = continuation(claim)
           .catch(logStillHeld(claim))
           .then((next) => (next ? runTurn(next.settings, turn, next.opening) : running.delete(claim.worker)));
       }
     },
     async stop(name: string, kill: boolean): Promise<{ cardId: number }> {
       const turn = running.get(name);
+      const heldWithoutRunning = (cardId: number) =>
+        new Error(`${name} holds #${cardId} but is not running; mei board show ${cardId} says why, and mei reload tries to continue them`);
       if (!turn) {
         const held = dispatcher.activeClaims().find((claim) => claim.worker === name);
-        if (held) throw new Error(`${name} holds #${held.cardId} but is not running; mei board show ${held.cardId} says why, and mei reload tries to continue them`);
+        if (held) throw heldWithoutRunning(held.cardId);
         if (!workerNamed(name)) throw new Error(`No worker is named "${name}"`);
         throw new Error(`${name} is not working on a card`);
       }
       turn.stop = kill ? "kill" : (turn.stop ?? "finish");
       turn.controller.abort();
       await turn.run;
-      return { cardId: turn.claim.cardId };
+      const { claim } = turn;
+      const stillHeld = dispatcher.activeClaims().some(({ id }) => id === claim.id);
+      if (stillHeld && running.get(name) !== turn) throw heldWithoutRunning(claim.cardId);
+      return { cardId: claim.cardId };
     },
   };
 }
