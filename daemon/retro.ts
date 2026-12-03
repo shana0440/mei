@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
@@ -47,13 +47,15 @@ export async function holdRetro(sources: Sources, cardId: number, signal: AbortS
     origin: origin(sources, card.sessionId),
     notebooks: { folder: notebooksDir, files: existsSync(notebooksDir) ? readdirSync(notebooksDir) : [] },
   };
+  const files = join(logsDir, `retro-${cardId}-${Date.now()}`);
+  writeFileSync(`${files}.json`, JSON.stringify(data, null, 2));
   const { ok, response, error } = await run({
-    prompt: readFileSync(retroPromptPath, "utf8") + JSON.stringify(data, null, 2),
+    prompt: `${readFileSync(retroPromptPath, "utf8")}${files}.json`,
     cwd: home,
     model: findRole(config, card.sessionId === null ? undefined : findSession(db, card.sessionId)?.role).model,
     tools: ["read", "grep", "find", "ls"],
     contextFiles: false,
-    logFile: join(logsDir, `retro-${cardId}-${Date.now()}.jsonl`),
+    logFile: `${files}.jsonl`,
     timeoutMinutes: config.background.timeoutMinutes,
     signal,
   });
