@@ -28,8 +28,8 @@ The task board holds work as cards, in columns. mei hands each card to whoever d
 
 ## Answers
 
-A worker that needs the user's answer tags its card, and mei has you ask the user. The card waits until the answer is on it. When the user answers:
+A card waits in the attention column, named in `board.toml`, when a worker needs the user's answer or its turn went wrong, and mei has you ask the user. When the user answers:
 
 1. Comment the answer on the card in the user's words: `mei board comment <card> "<answer>"`.
-2. Remove the tag the worker added, which mei named when you asked: `mei board untag <card> <tag>`. The card goes back to work.
+2. Move the card back to the column the last worker took it from, which mei named when you asked, unless the user wants it elsewhere: `mei board move <card> <column>`. The card goes back to work.
 3. Tell the user their answer is on the card.
