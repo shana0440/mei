@@ -34,6 +34,11 @@ const selectClaim = `SELECT id, card_id AS cardId, worker, session_id AS session
 
 type NextRun = (brief: Brief) => Promise<RunEnd>;
 
+export type BoardNews = {
+  ask: (card: CardDetails) => void;
+  report: (card: CardDetails, summary: string) => void;
+};
+
 function logStillHeld(claim: Claim) {
   return (error: Error) => console.error(`Worker ${claim.worker} on #${claim.cardId}: ${error.message}; the card stays held`);
 }
@@ -44,12 +49,12 @@ export class Dispatcher {
   private readonly workers = new Map<string, Worker>();
   private readonly recovering = new Map<string, Promise<void>>();
   private readonly removed = new Set<string>();
-  private readonly ask: (card: CardDetails) => void;
+  private readonly news: BoardNews;
 
-  constructor(db: DatabaseSync, board: Board, ask: (card: CardDetails) => void) {
+  constructor(db: DatabaseSync, board: Board, news: BoardNews) {
     this.db = db;
     this.board = board;
-    this.ask = ask;
+    this.news = news;
   }
 
   listCards(): CardSummary[] {
@@ -259,20 +264,22 @@ export class Dispatcher {
     if (!released) return false;
     this.dropIfRemoved(claim.worker);
     const card = this.card(claim.cardId);
-    if (card.waitingForUser) this.ask(card);
+    if (card.waitingForUser) this.news.ask(card);
     return true;
   }
 
   private sendToAttention(claim: Claim, reason: string): void {
+    const summary = `${claim.worker}'s turn ended: ${reason}`;
     inTransaction(this.db, () => {
       this.activeClaim(claim.token);
       const card = Card.find(this.db, claim.cardId);
-      card.comment("mei", `${claim.worker}'s turn ended: ${reason}`);
+      card.comment("mei", summary);
       const move = this.board.put(card.id, this.board.settings.attention);
       if (move) card.record("mei", { type: "moved", ...move });
       this.end(claim);
     });
     this.dropIfRemoved(claim.worker);
+    this.news.report(this.card(claim.cardId), summary);
   }
 
   private dropIfRemoved(name: string): void {

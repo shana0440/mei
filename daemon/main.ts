@@ -21,7 +21,7 @@ import {
   recoverRunning,
   takingOverScript,
 } from "./inbox.ts";
-import type { BackgroundTask, CardQuestion, InboxEvent } from "./inbox.ts";
+import type { BackgroundTask, CardQuestion, CardReport, InboxEvent } from "./inbox.ts";
 import { boardPath, chatSessionsDir, configPath, dbPath, home, logsDir, memoryDir, notebooksDir, socketPath } from "./paths.ts";
 import { run } from "./runner.ts";
 import { maxScriptAttempts } from "./script.ts";
@@ -51,15 +51,22 @@ await runCommand(async () => {
   const db = openDb(dbPath);
   const board = new Board(db, loadBoard(boardPath));
   board.checkFits(board.settings, boardPath);
-  const dispatcher = new Dispatcher(db, board, ({ id, title, sessionId }) => {
-    const question: CardQuestion = {
-      cardId: id,
-      title,
-      sessionId: (sessionId !== null && findSession(db, sessionId)?.id) || randomUUID(),
-      helpTag: board.settings.helpTag,
-    };
-    addEvent(db, { type: "card.question", payload: question }, Date.now());
-    wake();
+  const dispatcher = new Dispatcher(db, board, {
+    ask: ({ id, title, sessionId }) => {
+      const question: CardQuestion = {
+        cardId: id,
+        title,
+        sessionId: (sessionId !== null && findSession(db, sessionId)?.id) || randomUUID(),
+        helpTag: board.settings.helpTag,
+      };
+      addEvent(db, { type: "card.question", payload: question }, Date.now());
+      wake();
+    },
+    report: ({ id, title, column }, summary) => {
+      const report: CardReport = { cardId: id, title, column, summary };
+      addEvent(db, { type: "card.report", payload: report }, Date.now());
+      wake();
+    },
   });
   let team: Team;
   const setTeam = (next: Team) => {
@@ -227,7 +234,7 @@ await runCommand(async () => {
       db.exec("BEGIN");
       try {
         db.exec(`DELETE FROM events WHERE NOT (
-            type IN ('timer.fired', 'task.background', 'task.script', 'card.question') AND status IN ('pending', 'running')
+            type IN ('timer.fired', 'task.background', 'task.script', 'card.question', 'card.report') AND status IN ('pending', 'running')
             OR type = 'timer.fired' AND status = 'done'
           );
           DELETE FROM sessions WHERE id NOT IN (SELECT json_extract(payload, '$.sessionId') FROM events WHERE type = 'task.script');

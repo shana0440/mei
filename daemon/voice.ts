@@ -10,6 +10,7 @@ export type About =
   | { task: string }
   | { script: string }
   | { card: string }
+  | { card: string; column: string }
   | { reminder: true; minutesLate: number };
 
 type Voicing = { logFile: string; answer: string; about: About };
@@ -27,6 +28,9 @@ function task(about: About): string {
   }
   if ("script" in about) {
     return `A script started earlier for the user ended, and the agent that started it checked how it went; "script" is the command. ${asAside}`;
+  }
+  if ("column" in about) {
+    return `A card on the user's task board reached a column they want to hear about; "card" is its title and "column" the column. ${asAside}`;
   }
   if ("card" in about) {
     return `A worker on a card the user put on the task board needs their answer, and this asks for it; "card" is the card's title. ${asAside}`;

@@ -17,7 +17,7 @@ import {
   stepAfter,
   waitingAt,
 } from "./inbox.ts";
-import type { BackgroundTask, CardQuestion, InboxEvent, Step, StepOutput } from "./inbox.ts";
+import type { BackgroundTask, CardQuestion, CardReport, InboxEvent, Step, StepOutput } from "./inbox.ts";
 import { commitMemory } from "./memory.ts";
 import { backgroundSkillPath, boardSkillPath, chatSessionsDir, dreamPromptPath, home, logsDir, summarizePromptPath } from "./paths.ts";
 import { fillPrompt } from "./prompts.ts";
@@ -171,16 +171,25 @@ const work: Record<Step, Work> = {
     return { output: response, sessionId, topic: `${topic} · ${role.name}` };
   },
   voice: async (event, deps) => {
-    const answer = event.handoff ?? (event.payload as BackgroundTask).text;
-    return { output: await voice(deps, { about: aboutOf(event), answer, logFile: logFileOf(event) }) };
+    return { output: await voice(deps, { about: aboutOf(event), answer: answerOf(event), logFile: logFileOf(event) }) };
   },
 };
+
+function answerOf({ type, payload, handoff }: InboxEvent): string {
+  if (handoff !== null) return handoff;
+  if (type === "card.report") {
+    const { cardId, title, column, summary } = payload as CardReport;
+    return `Card #${cardId} "${title}" is in ${column}.\n\n${summary}`;
+  }
+  return (payload as BackgroundTask).text;
+}
 
 function aboutOf({ type, payload, runAt }: InboxEvent): About {
   if (type === "user.message") return { message: (payload as { text: string }).text };
   if (type === "timer.fired") return { schedule: (payload as ScheduledJob).name };
   if (type === "task.script") return { script: (payload as ScriptTask).command };
   if (type === "card.question") return { card: (payload as CardQuestion).title };
+  if (type === "card.report") return { card: (payload as CardReport).title, column: (payload as CardReport).column };
   const { text, say } = payload as BackgroundTask;
   if (!say) return { task: text };
   return { reminder: true, minutesLate: Math.max(0, Math.round((Date.now() - (runAt ?? Date.now())) / 60_000)) };
