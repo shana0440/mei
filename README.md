@@ -227,7 +227,7 @@ npm run schedule -- enable standup
 npm run schedule -- remove standup      # delete its block; its script or prompt stays
 ```
 
-`add` sends the description to mei as a chat message, and mei follows the `schedule` skill: it decides on a command, a prompt or both, writes the script or prompt, adds the block, reloads, runs the job once and answers with what it made.
+`add` sends the description to mei as a chat message, and mei follows the `schedule` skill: it decides on a command, a prompt or both, writes the script or prompt, saves the validated definition through MCP, runs the job once and answers with what it made.
 
 `remove`, `enable` and `disable` change the block in `config.toml` and apply it to the running daemon, the same as editing the file and running `mei reload`. An unknown name is reported, and an invalid `config.toml` is reported and left unchanged.
 
@@ -254,7 +254,7 @@ Background tasks run one at a time, alongside chat. A run longer than `[backgrou
 
 ### Watched scripts
 
-An agent that starts a long script, such as training a model or processing many large files, hands it to mei with `mei background watch "<command>"` instead of leaving it running after its turn, following the `background` skill. mei runs it with `sh -c` in the folder the command was given in. Its output goes to `state/logs/<number>.output`, and `mei background list` shows how long it has run and the last line it printed. A watched script has no time limit, and several run side by side; `mei background cancel` stops one with everything it started.
+An agent that starts a long script, such as training a model or processing many large files, hands it to mei with the watch MCP tool instead of leaving it running after its turn, following the `background` skill. mei runs it with `sh -c` in the folder the command was given in. Its output goes to `state/logs/<number>.output`, and `mei background list` shows how long it has run and the last line it printed. A watched script has no time limit, and several run side by side; `mei background cancel` stops one with everything it started.
 
 When the script ends, successfully or not, mei resumes the session that started it with the exit status and the end of the output. That agent checks whether the script did what it was meant to, fixes it and watches it again if not (at most three runs in a row), and its report reaches you through [`listen`](#receiving-results) like any background result. The resumed run waits while that session is still busy, and it is stopped after `[background] timeout_minutes` like a background task. Watched from a terminal, outside any session, the script's result goes to a new session.
 
@@ -293,9 +293,19 @@ mei board move 12 DONE
 
 You can move a card to any column, except a card a worker holds. A worker holds one card at a time, a card has one holder at a time, and the worker releases it by finishing it into a column its column `moves_to` or into attention, with a summary for whoever comes next. Every change, with who made it and when, is in `mei board show`.
 
-Each time a worker takes a card, it works in a new session. `mei board show` lists those sessions in order, and the session the card was added in: a conversation, or a worker's turn when a worker split its card into this one. Their transcripts are `state/sessions/workers/<time>_<session>.jsonl` and `state/sessions/chat/<time>_<session>.jsonl` in the home.
+Each time a worker takes a card, it works in a new session. `mei board show` lists those sessions in order, and the session the card was added in. Older cards can link to a worker's turn that created sub-cards; current workers request follow-up work in their handoff instead. Their transcripts are `state/sessions/workers/<time>_<session>.jsonl` and `state/sessions/chat/<time>_<session>.jsonl` in the home.
 
 `mei board`, `mei board show` and `mei board tags` print JSON with `--json`, for programs such as a board UI.
+
+### Agent tools
+
+mei gives conversation, background and scheduled agents typed commands through MCP. Workers get only card, comment and finish, bound to the card they hold; finish lists the allowed destination columns. The turn token stays in the server environment, not tool arguments or prompts. The daemon still owns the database and enforces claims and releases. These tools are not a sandbox: agents retain their normal file and shell access.
+
+Pi runs load a small per-run extension that registers the stdio MCP server. No mcp.json, project trust or authentication configuration is changed. Routing, voice, summarization and dream runs do not connect to MCP. Agent runs disable desktop notifications.
+
+Other MCP clients can launch `node /path/to/mei/daemon/mcp.ts` with MEI_HOME pointing at a running daemon's home. Owner tools use MEI_SESSION_ID (or PI_SESSION_ID) for conversation provenance and MEI_CWD (or the server's working directory) for watched scripts. Setting MEI_WORKER_TURN selects worker tools and requires an active daemon turn; an invalid token fails rather than exposing owner tools.
+
+Existing homes keep their skills until you select the changed skills with `mei update`.
 
 ### Workers
 

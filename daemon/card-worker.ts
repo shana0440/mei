@@ -44,11 +44,11 @@ export class Worker {
   }
 
   stopped(brief: Brief): Promise<RunEnd> {
-    return this.start("The user stopped your run on this card. Comment what you did and what remains, then finish this card now with mei board finish.", brief);
+    return this.start("The user stopped your run on this card. Comment what you did and what remains, then use the finish tool to hand off this card now.", brief);
   }
 
   finishNow(brief: Brief, reason: string): Promise<RunEnd> {
-    return this.start(`${reason}. Finish this card now with mei board finish.`, brief);
+    return this.start(`${reason}. Use the finish tool to hand off this card now.`, brief);
   }
 
   private start(prompt: string, brief: Brief): Promise<RunEnd> {
@@ -86,9 +86,12 @@ export class Worker {
       sessionDir: workerSessionsDir,
       model,
       contextFiles: false,
+      meiTools: true,
       appendSystemPrompt: `You are ${name}, working on card #${cardId}.
-Comment anything the next person needs, such as a worktree path, with mei board comment ${cardId} "...".
-End your turn with mei board finish ${cardId} --to <column> --summary "...", even if you are blocked; the summary tells whoever comes next what you did and what remains.
+Use the comment tool for anything the next person needs, such as a worktree path.
+Use the card tool to reread your card and its allowed finish columns.
+End your turn with the finish tool, even if you are blocked; its summary tells whoever comes next what you did and what remains.
+These tools act only on the card you hold. Ask for follow-up work in your handoff rather than creating other cards.
 To ask the user something, or when only the user can unblock the card, finish to ${attention.name} with the question or what they need to decide in the summary; the card comes back with their answer in its comments.
 
 ${instructions}`,
