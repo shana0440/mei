@@ -5,6 +5,9 @@
 
 attention = "ATTENTION"        # mei puts cards here when a worker's turn went wrong
 waiting_for_user = "WAITING"   # workers put questions for you here
+max_runs_per_card = 20         # total runs across all workers and turns on a card
+corrective_resumes = 1         # chances to finish after a run ends without a valid finish
+run_timeout_minutes = 120     # stop each run after this long
 
 [columns.TODO]
 description = "Cards ready for a worker."

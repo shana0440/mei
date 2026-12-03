@@ -2,7 +2,8 @@ import { EventEmitter, once } from "node:events";
 import { randomUUID } from "node:crypto";
 import { mkdirSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { addCard, checkCardsFit, editCard, getCard, listBoard, loadBoard } from "./board.ts";
+import { Board, loadBoard } from "./board.ts";
+import { Dispatcher } from "./dispatcher.ts";
 import { runCommand } from "./client.ts";
 import { loadConfig } from "./config.ts";
 import type { Config } from "./config.ts";
@@ -31,6 +32,7 @@ import { startServer } from "./server.ts";
 import { copyMissingToHome } from "./template.ts";
 import { listTimers, queueDream, setIdleTimer, syncTimers } from "./timers.ts";
 import { startWorker } from "./worker.ts";
+import { startTurns } from "./worker-turns.ts";
 import type { Deps } from "./worker.ts";
 
 const maxAttempts = 3;
@@ -47,13 +49,11 @@ await runCommand(async () => {
   let config = loadConfig(configPath);
   mkdirSync(logsDir, { recursive: true });
   const db = openDb(dbPath);
-  const readBoard = () => {
-    const next = loadBoard(boardPath);
-    checkCardsFit(db, next, boardPath);
-    return { board: next, team: loadTeam(next) };
-  };
-  let { board, team } = readBoard();
-  const cards = () => listBoard(db, board).flatMap((column) => column.cards).sort((a, b) => a.id - b.id);
+  const board = new Board(db, loadBoard(boardPath));
+  board.checkFits(board.settings, boardPath);
+  let team = loadTeam(board.settings);
+  const dispatcher = new Dispatcher(db, board);
+  const turns = startTurns(dispatcher, board, () => team);
   const progress = new EventEmitter();
   const deps: Deps = {
     db,
@@ -181,9 +181,13 @@ await runCommand(async () => {
       return {};
     },
     reload: () => {
-      const next = { config: loadConfig(configPath), ...readBoard() };
-      apply(next.config);
-      ({ board, team } = next);
+      const nextConfig = loadConfig(configPath);
+      const nextBoard = loadBoard(boardPath);
+      board.checkFits(nextBoard, boardPath);
+      const nextTeam = loadTeam(nextBoard);
+      apply(nextConfig);
+      board.settings = nextBoard;
+      team = nextTeam;
       return {};
     },
     schedules: () => {
@@ -236,25 +240,30 @@ await runCommand(async () => {
       rearm();
       return {};
     },
-    board: () => ({ columns: markCards(team, listBoard(db, board)) }),
-    card: ({ id }) => ({ card: getCard(db, id) }),
-    addCard: ({ card }) => ({ id: addCard(db, board, card, "user", Date.now()) }),
-    editCard: ({ edit }) => {
-      editCard(db, board, edit, "user", Date.now());
+    board: () => ({ columns: markCards(team, dispatcher.listColumns()) }),
+    card: ({ id }) => ({ card: dispatcher.card(id) }),
+    addCard: ({ card }) => ({ id: dispatcher.create(card, "user") }),
+    editCard: ({ edit, turnToken }) => {
+      dispatcher.edit(edit, turnToken);
+      return {};
+    },
+    finishCard: ({ id, to, summary, turnToken }) => {
+      dispatcher.recordHandoff(id, turnToken, to, summary);
       return {};
     },
     workers: () => {
-      const all = cards();
+      const all = dispatcher.listCards();
       return { workers: team.workers.map((worker) => listWorker(worker, all)) };
     },
     worker: ({ name }) => {
       const worker = team.workers.find((candidate) => candidate.name === name);
       if (!worker) throw new Error(`No worker is named "${name}"`);
-      const all = cards();
+      const all = dispatcher.listCards();
       return { worker: { ...listWorker(worker, all), canTake: all.filter((card) => canTake(worker, card)) } };
     },
+    runWorker: ({ name }) => turns.start(name),
     pauseWorker: ({ name, paused }) => {
-      team = setPaused(board, name, paused);
+      team = setPaused(board.settings, name, paused);
       return {};
     },
     status: () => ({

@@ -82,16 +82,51 @@ const migrations = [
    )`,
   `ALTER TABLE sessions DROP COLUMN last_event_id;
    ALTER TABLE sessions DROP COLUMN last_active_at`,
+  `CREATE TABLE card_columns (
+     card_id INTEGER PRIMARY KEY REFERENCES cards (id),
+     column_name TEXT NOT NULL
+   );
+   INSERT INTO card_columns (card_id, column_name) SELECT id, column_name FROM cards;
+   CREATE TABLE claims (
+     id INTEGER PRIMARY KEY,
+     card_id INTEGER NOT NULL REFERENCES cards (id),
+     worker TEXT NOT NULL,
+     session_id TEXT NOT NULL,
+     token TEXT UNIQUE NOT NULL,
+     handoff_to TEXT,
+     handoff_summary TEXT,
+     released_at INTEGER
+   );
+   CREATE UNIQUE INDEX one_claim_per_card ON claims (card_id) WHERE released_at IS NULL;
+   CREATE UNIQUE INDEX one_claim_per_worker ON claims (worker) WHERE released_at IS NULL;
+   CREATE TABLE claim_runs (
+     id INTEGER PRIMARY KEY,
+     claim_id INTEGER NOT NULL REFERENCES claims (id),
+     started_at INTEGER NOT NULL,
+     error TEXT
+   );
+   CREATE TABLE cards_without_placement (
+     id INTEGER PRIMARY KEY,
+     title TEXT NOT NULL,
+     description TEXT NOT NULL,
+     created_at INTEGER NOT NULL
+   );
+   INSERT INTO cards_without_placement SELECT id, title, description, created_at FROM cards;
+   DROP TABLE cards;
+   ALTER TABLE cards_without_placement RENAME TO cards`,
 ];
 
 export function openDb(path: string): DatabaseSync {
   const db = new DatabaseSync(path, { timeout: 5000 });
   const applied = db.prepare("PRAGMA user_version").get()?.user_version as number;
+  db.exec("PRAGMA foreign_keys = OFF");
   migrations.slice(applied).forEach((migration, index) => {
     db.exec("BEGIN");
     try {
       if (typeof migration === "string") db.exec(migration);
       else migration(db);
+      const broken = db.prepare("PRAGMA foreign_key_check").get();
+      if (broken) throw new Error(`Migration ${applied + index + 1} left ${broken.table} pointing at a missing ${broken.parent}`);
       db.exec(`PRAGMA user_version = ${applied + index + 1}; COMMIT`);
     } catch (error) {
       db.exec("ROLLBACK");
@@ -99,5 +134,18 @@ export function openDb(path: string): DatabaseSync {
       throw error;
     }
   });
+  db.exec("PRAGMA foreign_keys = ON");
   return db;
+}
+
+export function inTransaction<T>(db: DatabaseSync, work: () => T): T {
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    const result = work();
+    db.exec("COMMIT");
+    return result;
+  } catch (error) {
+    db.exec("ROLLBACK");
+    throw error;
+  }
 }

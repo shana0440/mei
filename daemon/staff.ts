@@ -1,6 +1,6 @@
 import { parseArgs } from "node:util";
 import { request, runCommand } from "./client.ts";
-import type { CardSummary } from "./board.ts";
+import type { CardSummary } from "./dispatcher.ts";
 import type { WorkerDetails, WorkerListing } from "./jobs.ts";
 
 const usage = `Usage:
@@ -8,6 +8,7 @@ const usage = `Usage:
   mei worker show <name> [--json]
   mei worker pause <name>
   mei worker resume <name>
+  mei worker run <name> [--json]
 
 Workers are the files in workers/ in mei's home, each doing a job from jobs/. Run mei reload after editing them.`;
 
@@ -45,6 +46,11 @@ await runCommand(async () => {
   }
   if (action === "show" && args.length === 1) {
     print((await request({ type: "worker", name: args[0] })).worker, printWorker);
+    return;
+  }
+  if (action === "run" && args.length === 1) {
+    const reply = await request({ type: "runWorker", name: args[0] });
+    print(reply, ({ cardId }) => console.log(`Started ${args[0]} on #${cardId}; mei board show ${cardId} shows the result when the turn ends`));
     return;
   }
   if ((action === "pause" || action === "resume") && args.length === 1) {

@@ -16,6 +16,7 @@ export type RunOptions = {
   onLine?: (line: string) => void;
   timeoutMinutes?: number;
   signal?: AbortSignal;
+  env?: Record<string, string>;
 };
 
 export type RunResult = { ok: boolean; response: string; error: string; sessionId: string };
@@ -100,6 +101,7 @@ export async function run(options: RunOptions): Promise<RunResult> {
   const cwd = options.cwd ?? home;
   const child = spawn("pi-bolt", runArgs(options, cwd), {
     cwd,
+    env: { ...process.env, ...options.env },
     detached: stoppable,
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -123,6 +125,7 @@ export async function run(options: RunOptions): Promise<RunResult> {
       : setTimeout(() => stop(`the run took longer than ${timeoutMinutes} minutes and was stopped`), timeoutMinutes * 60_000);
   const cancel = () => stop("the run was cancelled");
   signal?.addEventListener("abort", cancel, { once: true });
+  if (signal?.aborted) cancel();
   const exitFailure = new Promise<string | undefined>((resolve) => {
     child.on("error", (error) => resolve(`pi-bolt did not start: ${error.message}`));
     child.on("close", (code, signal) =>
@@ -140,28 +143,31 @@ export async function run(options: RunOptions): Promise<RunResult> {
   let lastAssistant: AssistantMessage | undefined;
   let aborted: boolean | undefined;
 
-  for await (const line of lines(child.stdout.setEncoding("utf8"))) {
-    if (logFile) appendFileSync(logFile, `${line}\n`);
-    onLine?.(line);
-    let record: StreamRecord;
-    try {
-      record = JSON.parse(line);
-    } catch (error) {
-      if (stopped) break;
-      throw error;
+  let streamFailure: string | undefined;
+  try {
+    for await (const line of lines(child.stdout.setEncoding("utf8"))) {
+      if (logFile) appendFileSync(logFile, `${line}\n`);
+      onLine?.(line);
+      const record: StreamRecord = JSON.parse(line);
+      if (record.type === "session") sessionId = record.id;
+      if (record.type === "message_end" && record.message.role === "assistant" && aborted === undefined) {
+        lastAssistant = record.message;
+      }
+      if (record.type === "agent_settled") aborted ??= record.aborted;
     }
-    if (record.type === "session") sessionId = record.id;
-    if (record.type === "message_end" && record.message.role === "assistant" && aborted === undefined) {
-      lastAssistant = record.message;
-    }
-    if (record.type === "agent_settled") aborted ??= record.aborted;
+  } catch (error) {
+    streamFailure = `could not read the agent stream: ${(error as Error).message}`;
+    if (stoppable) stop(streamFailure);
+    else child.kill("SIGTERM");
   }
 
+  const exitError = await exitFailure;
   clearTimeout(timeout);
   signal?.removeEventListener("abort", cancel);
   const failure =
     stopped ??
-    (await exitFailure) ??
+    streamFailure ??
+    exitError ??
     (aborted === undefined ? "the stream ended without agent_settled" : undefined) ??
     (aborted ? "the run was aborted" : undefined) ??
     messageFailure(lastAssistant);

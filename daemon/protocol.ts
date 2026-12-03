@@ -1,4 +1,4 @@
-import type { Card, CardEdit, NewCard } from "./board.ts";
+import type { CardDetails, CardEdit, CardRequest } from "./dispatcher.ts";
 import type { Schedule } from "./config.ts";
 import type { InboxEvent } from "./inbox.ts";
 import type { MarkedColumn, WorkerDetails, WorkerListing } from "./jobs.ts";
@@ -30,12 +30,14 @@ export type Requests = {
   tasks: { message: {}; reply: { tasks: InboxEvent[]; timeoutMinutes: number } };
   cancel: { message: { eventId: number }; reply: {} };
   board: { message: {}; reply: { columns: MarkedColumn[] } };
-  card: { message: { id: number }; reply: { card: Card } };
-  addCard: { message: { card: NewCard }; reply: { id: number } };
-  editCard: { message: { edit: CardEdit }; reply: {} };
+  card: { message: { id: number }; reply: { card: CardDetails } };
+  addCard: { message: { card: CardRequest }; reply: { id: number } };
+  editCard: { message: { edit: CardEdit; turnToken?: string }; reply: {} };
+  finishCard: { message: { id: number; to: string; summary: string; turnToken: string }; reply: {} };
   workers: { message: {}; reply: { workers: WorkerListing[] } };
   worker: { message: { name: string }; reply: { worker: WorkerDetails } };
   pauseWorker: { message: { name: string; paused: boolean }; reply: {} };
+  runWorker: { message: { name: string }; reply: { cardId: number; sessionId: string } };
 };
 
 export type RequestType = keyof Requests;
