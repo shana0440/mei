@@ -43,6 +43,7 @@ export class Dispatcher {
   private readonly board: Board;
   private readonly workers = new Map<string, Worker>();
   private readonly recovering = new Map<string, Promise<void>>();
+  private readonly removed = new Set<string>();
 
   constructor(db: DatabaseSync, board: Board) {
     this.db = db;
@@ -98,17 +99,19 @@ export class Dispatcher {
       const worker = this.workers.get(settings.name);
       if (worker) worker.settings = settings;
       else this.workers.set(settings.name, new Worker(settings));
+      this.removed.delete(settings.name);
     }
     const holders = this.activeClaims().map((claim) => claim.worker);
     for (const [name, worker] of this.workers) {
-      const gone = !team.workers.some((settings) => settings.name === name);
-      if (gone && !worker.running && !holders.includes(name)) this.workers.delete(name);
+      if (team.workers.some((settings) => settings.name === name)) continue;
+      if (worker.running || holders.includes(name)) this.removed.add(name);
+      else this.workers.delete(name);
     }
   }
 
   assign(name: string): Claim {
     const worker = this.workers.get(name);
-    if (!worker) throw new Error(`No worker is named "${name}"`);
+    if (!worker || this.removed.has(name)) throw new Error(`No worker is named "${name}"`);
     if (worker.running) throw new Error(`${name} is already running`);
     if (worker.settings.paused) throw new Error(`${name} is paused; run mei worker resume ${name} first`);
     const claim = this.claim(name, (card) => canTake(worker.settings, card));
@@ -230,7 +233,7 @@ export class Dispatcher {
   }
 
   private release(claim: Claim): boolean {
-    return inTransaction(this.db, () => {
+    const released = inTransaction(this.db, () => {
       const { handoffTo, handoffSummary } = this.activeClaim(claim.token);
       if (handoffTo === null || handoffSummary === null) return false;
       this.checkHandoff(claim.cardId, handoffTo, handoffSummary);
@@ -239,6 +242,8 @@ export class Dispatcher {
       this.end(claim);
       return true;
     });
+    if (released) this.dropIfRemoved(claim.worker);
+    return released;
   }
 
   private sendToAttention(claim: Claim, reason: string): void {
@@ -250,6 +255,11 @@ export class Dispatcher {
       if (move) card.record("mei", { type: "moved", ...move });
       this.end(claim);
     });
+    this.dropIfRemoved(claim.worker);
+  }
+
+  private dropIfRemoved(name: string): void {
+    if (this.removed.delete(name)) this.workers.delete(name);
   }
 
   private activeClaims(): Claim[] {
