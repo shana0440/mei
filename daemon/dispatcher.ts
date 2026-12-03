@@ -93,7 +93,7 @@ export class Dispatcher {
     });
   }
 
-  staff(team: Team): void {
+  updateWorkers(team: Team): void {
     for (const settings of team.workers) {
       const worker = this.workers.get(settings.name);
       if (worker) worker.settings = settings;

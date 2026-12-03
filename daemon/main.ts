@@ -55,7 +55,7 @@ await runCommand(async () => {
   let team: Team;
   const setTeam = (next: Team) => {
     team = next;
-    dispatcher.staff(next);
+    dispatcher.updateWorkers(next);
   };
   setTeam(loadTeam(board.settings));
   const progress = new EventEmitter();
