@@ -52,10 +52,11 @@ await runCommand(async () => {
   const board = new Board(db, loadBoard(boardPath));
   board.checkFits(board.settings, boardPath);
   const dispatcher = new Dispatcher(db, board, {
-    ask: ({ id, title, sessionId }) => {
+    ask: ({ id, title, column, sessionId }) => {
       const question: CardQuestion = {
         cardId: id,
         title,
+        column,
         sessionId: (sessionId !== null && findSession(db, sessionId)?.id) || randomUUID(),
         helpTag: board.settings.helpTag,
       };
