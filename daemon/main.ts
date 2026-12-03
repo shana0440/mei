@@ -8,7 +8,7 @@ import { runCommand } from "./client.ts";
 import { loadConfig } from "./config.ts";
 import type { Config } from "./config.ts";
 import { openDb } from "./db.ts";
-import { canTake, listWorker, loadTeam, markCards, nobodyCanTake, setPaused } from "./jobs.ts";
+import { canTake, listJobs, listWorker, loadTeam, markCards, nobodyCanTake, saveTeam, setPaused } from "./jobs.ts";
 import type { Team } from "./jobs.ts";
 import {
   addEvent,
@@ -255,6 +255,12 @@ await runCommand(async () => {
         progress.emit(`finished:${event.id}`, { ...event, error: "Cleared by memory reset" });
       }
       rearm();
+      return {};
+    },
+    heldCard: ({ turnToken }) => dispatcher.heldCard(turnToken),
+    settings: () => ({ roles: config.roles, jobs: listJobs() }),
+    saveTeam: ({ change }) => {
+      setTeam(saveTeam(board.settings, change));
       return {};
     },
     board: () => ({ columns: markCards(team, dispatcher.listColumns()) }),

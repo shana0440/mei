@@ -1,28 +1,15 @@
 ---
 name: add-worker
-description: Add or change a worker in workers/, a named agent such as Bob the developer who does one job from jobs/. Use when the user asks to add, hire, change, pause or resume a worker.
+description: Add or change a named worker who does one job. Use when the user asks to add, hire, change, pause or resume a worker.
 ---
 
 # Add worker
 
-mei's home is three levels up from this file's directory. Paths below are relative to it.
+Use mei's MCP tools for staffing. A named worker inherits a job's settings except where it overrides them.
 
-A worker is `workers/<name>.toml`, named in lowercase after the worker, like `bob`. It does one job from `jobs/` and takes the job's settings, except those it sets itself.
+1. Use settings to pick an existing job. If none fits, follow the add-job skill first.
+2. Settle the name and differences from the job. Ask about what the conversation leaves open. Required tags replace the job's tags, so retain every tag still needed. Tags can split cards among workers of one job, such as project/mei and project/web. Model and take-from columns also replace the job's; instructions append to it.
+3. Use save_team to save the worker with only its overrides. Validation precedes saving and application. To change an existing worker, inspect its definition first and explicitly replace it with the complete revised definition. Changes apply on its next card.
+4. Use worker and board to inspect the result. Tell the user what you saved, which card the worker started, which others it can take, and which still have nobody to take them.
 
-1. Pick the job from `jobs/`. When none fits, add one first, following the add-job skill.
-2. Settle the name and how the worker differs from its job. Ask the user for what the conversation leaves open. A worker can set:
-   - `requires_tags`, which replaces the job's, so list the job's tags it still needs too. Narrowing the tags is how workers of one job split the cards, such as `project/mei` for one and `project/web` for another.
-   - `takes_from` or `model`, which replace the job's.
-   - `instructions`, which are added after the job's.
-3. Write the file with the job and only the settings that differ:
-
-   ```toml
-   job = "developer"
-   requires_tags = ["ready-for-agent", "project/mei"]
-   instructions = "Prefer small commits."
-   ```
-
-4. Run `mei reload`. When it reports an error, fix the file and reload again until it succeeds.
-5. Run `mei worker show <name>` and `mei board`. Show the user the file, the card the worker started on after the reload, if any, the other cards it could take, and the cards marked "no worker can take it" that are left.
-
-To change a worker, edit its file and reload; the change applies from its next card. `mei worker pause <name>` stops a worker taking new cards, and `mei worker resume <name>` lets it take them again.
+Use pause_worker to pause or resume taking new cards. Pausing leaves held work running. Use stop_worker only when the user wants to interrupt it; killing skips its graceful handoff.

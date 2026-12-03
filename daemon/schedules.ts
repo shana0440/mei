@@ -1,10 +1,15 @@
 import { readFileSync, writeFileSync } from "node:fs";
-import { parse } from "smol-toml";
-import { parseConfig } from "./config.ts";
+import { parse, stringify } from "smol-toml";
+import { z } from "zod";
+import { parseConfig, scheduleTable } from "./config.ts";
 import type { Config, Schedule } from "./config.ts";
 import { configPath } from "./paths.ts";
 
-export type ScheduleChange = { action: "remove" | "enable" | "disable"; name: string };
+export const scheduleChange = z.discriminatedUnion("action", [
+  z.strictObject({ action: z.enum(["remove", "enable", "disable"]), name: z.string() }),
+  z.strictObject({ action: z.literal("save"), settings: scheduleTable, replace: z.boolean().default(false) }),
+]);
+export type ScheduleChange = z.output<typeof scheduleChange>;
 
 export const tableHeader = /^\[\[?[\w.\-"]+\]\]?\s*(#.*)?$/;
 export const keyLine = /^\s*[\w-]+\s*=/;
@@ -45,7 +50,7 @@ function withoutSchedule(config: Config, name: string): string {
   return JSON.stringify({ ...config, schedules: config.schedules.filter((schedule) => schedule.name !== name) });
 }
 
-function edit(text: string, change: ScheduleChange): { text: string; expected: (schedule?: Schedule) => boolean } {
+function edit(text: string, change: Exclude<ScheduleChange, { action: "save" }>): { text: string; expected: (schedule?: Schedule) => boolean } {
   switch (change.action) {
     case "remove":
       return { text: withScheduleRemoved(text, change.name), expected: (schedule) => schedule === undefined };
@@ -57,9 +62,21 @@ function edit(text: string, change: ScheduleChange): { text: string; expected: (
   }
 }
 
-export function changeSchedules(change: ScheduleChange): Config {
+export function changeSchedules(input: ScheduleChange): Config {
+  const change = scheduleChange.parse(input);
   const text = readFileSync(configPath, "utf8");
   const before = parseConfig(text, configPath);
+  if (change.action === "save") {
+    const name = change.settings.name;
+    const exists = before.schedules.some((schedule) => schedule.name === name);
+    if (exists !== change.replace) throw new Error(exists ? `Schedule "${name}" already exists; use replace explicitly` : `No schedule is named "${name}"`);
+    const kept = exists ? withScheduleRemoved(text, name) : text;
+    const edited = `${kept.trimEnd()}\n\n${stringify({ schedule: [change.settings] })}`;
+    const after = parseConfig(edited, configPath);
+    if (withoutSchedule(before, name) !== withoutSchedule(after, name)) throw new Error("Changing this schedule would affect other settings");
+    writeFileSync(configPath, edited);
+    return after;
+  }
   const { name } = change;
   if (!before.schedules.some((schedule) => schedule.name === name)) throw new Error(`No schedule is named "${name}"`);
   const edited = edit(text, change);
