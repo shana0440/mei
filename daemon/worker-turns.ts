@@ -104,16 +104,19 @@ async function takeTurn(dispatcher: Dispatcher, board: Board, worker: CardWorker
 
 export function startTurns(dispatcher: Dispatcher, board: Board, currentTeam: () => Team) {
   const running = new Map<string, Turn>();
-  const hold = (claim: Claim): Turn => {
+  const workerNamed = (name: string) => currentTeam().workers.find((worker) => worker.name === name);
+  const logStillHeld = (claim: Claim) => (error: Error) =>
+    console.error(`Worker ${claim.worker} on #${claim.cardId}: ${error.message}; the card stays held`);
+  const track = (claim: Claim): Turn => {
     const turn: Turn = { claim, controller: new AbortController() };
     running.set(claim.worker, turn);
     return turn;
   };
-  const begin = (settings: Worker, turn: Turn, opening: string) => {
+  const runTurn = (settings: Worker, turn: Turn, opening: string) => {
     const { claim } = turn;
     const limits = board.settings;
     void takeTurn(dispatcher, board, new CardWorker(settings, claim, limits.runTimeoutMinutes), turn, limits, opening)
-      .catch((error) => console.error(`Worker ${claim.worker} on #${claim.cardId}: ${(error as Error).message}; the card stays held`))
+      .catch(logStillHeld(claim))
       .finally(() => running.delete(claim.worker));
   };
   const workerToContinue = async (claim: Claim): Promise<Worker | undefined> => {
@@ -127,26 +130,26 @@ export function startTurns(dispatcher: Dispatcher, board: Board, currentTeam: ()
     try {
       if (dispatcher.release(claim)) return undefined;
     } catch {}
-    const settings = currentTeam().workers.find((candidate) => candidate.name === claim.worker);
+    const settings = workerNamed(claim.worker);
     if (!settings) dispatcher.sendToAttention(claim, `mei restarted and ${claim.worker} is no longer a worker`);
     return settings;
   };
   return {
     start(name: string): { cardId: number; sessionId: string } {
-      const settings = currentTeam().workers.find((candidate) => candidate.name === name);
+      const settings = workerNamed(name);
       if (!settings) throw new Error(`No worker is named "${name}"`);
       if (running.has(name)) throw new Error(`${name} is already running`);
       if (settings.paused) throw new Error(`${name} is paused; run mei worker resume ${name} first`);
       const claim = dispatcher.assign(name, (card) => canTake(settings, card));
-      begin(settings, hold(claim), openings.work);
+      runTurn(settings, track(claim), openings.work);
       return { cardId: claim.cardId, sessionId: claim.sessionId };
     },
     recover(): void {
       for (const claim of dispatcher.activeClaims().filter(({ worker }) => !running.has(worker))) {
-        const turn = hold(claim);
+        const turn = track(claim);
         void workerToContinue(claim)
-          .catch((error) => console.error(`Worker ${claim.worker} on #${claim.cardId}: ${(error as Error).message}; the card stays held`))
-          .then((settings) => (settings ? begin(settings, turn, openings.continue) : running.delete(claim.worker)));
+          .catch(logStillHeld(claim))
+          .then((settings) => (settings ? runTurn(settings, turn, openings.continue) : running.delete(claim.worker)));
       }
     },
     async stop(name: string, kill: boolean): Promise<{ cardId: number }> {
@@ -154,7 +157,7 @@ export function startTurns(dispatcher: Dispatcher, board: Board, currentTeam: ()
       if (!turn) {
         const held = dispatcher.activeClaims().find((claim) => claim.worker === name);
         if (held) throw new Error(`${name} holds #${held.cardId} but is not running; mei board show ${held.cardId} says why, and mei reload tries to continue them`);
-        if (!currentTeam().workers.some((worker) => worker.name === name)) throw new Error(`No worker is named "${name}"`);
+        if (!workerNamed(name)) throw new Error(`No worker is named "${name}"`);
         throw new Error(`${name} is not working on a card`);
       }
       turn.stop = kill ? "kill" : (turn.stop ?? "finish");
