@@ -21,7 +21,7 @@ function table<Shape extends z.ZodRawShape>(shape: Shape) {
 
 const role = table({ model: text.default(""), use: text });
 
-const scheduleTable = table({
+export const scheduleTable = table({
   name: text,
   daily_at: timeOfDay.optional(),
   every_minutes: positiveNumber.optional(),

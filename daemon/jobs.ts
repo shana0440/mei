@@ -1,7 +1,7 @@
-import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import { parse } from "smol-toml";
+import { parse, stringify } from "smol-toml";
 import { z } from "zod";
 import { attention, loadToml, missingOr, text } from "./board.ts";
 import type { BoardSettings } from "./board.ts";
@@ -12,14 +12,14 @@ const model = text.min(1, { error: "must name a model as provider/id" });
 const columns = z.array(text, { error: "must be a list of column names" });
 const tags = z.array(text, { error: "must be a list of tags" });
 
-const jobFile = z.strictObject({
+export const jobFile = z.strictObject({
   model,
   takes_from: columns,
   requires_tags: tags.default([]),
   instructions: text.default(""),
 });
 
-const workerFile = z.strictObject({
+export const workerFile = z.strictObject({
   job: text,
   model: model.optional(),
   takes_from: columns.optional(),
@@ -81,7 +81,10 @@ function columnProblems(board: BoardSettings, takesFrom: string[], path: string)
   });
 }
 
-export function loadTeam(board: BoardSettings): Team {
+export function loadTeam(board: BoardSettings, replacement?: { path: string; text: string }): Team {
+  const files = (dir: string) => [...new Set([...tomlFiles(dir), ...(replacement?.path.startsWith(`${dir}/`) ? [replacement.path] : [])])];
+  const load = <S extends z.ZodType>(path: string, schema: S): z.output<S> =>
+    replacement?.path === path ? schema.parse(parse(replacement.text)) : loadToml(path, schema);
   const problems: string[] = [];
   const attempt = <T>(load: () => T): T | undefined => {
     try {
@@ -91,13 +94,13 @@ export function loadTeam(board: BoardSettings): Team {
       return undefined;
     }
   };
-  const jobs = new Map(tomlFiles(jobsDir).map((path) => {
-    const job = attempt(() => loadToml(path, jobFile));
+  const jobs = new Map(files(jobsDir).map((path) => {
+    const job = attempt(() => load(path, jobFile));
     if (job) problems.push(...columnProblems(board, job.takes_from, path));
     return [nameOf(path), job] as const;
   }));
-  const workers = tomlFiles(workersDir).flatMap((path): WorkerSettings[] => {
-    const worker = attempt(() => loadToml(path, workerFile));
+  const workers = files(workersDir).flatMap((path): WorkerSettings[] => {
+    const worker = attempt(() => load(path, workerFile));
     if (!worker) return [];
     if (!jobs.has(worker.job)) problems.push(`${path}: job "${worker.job}" is not defined in ${jobsDir}`);
     const job = jobs.get(worker.job);
@@ -116,6 +119,29 @@ export function loadTeam(board: BoardSettings): Team {
   if (problems.length > 0) throw new Error(problems.join("\n"));
   const takenFrom = [...jobs.values()].flatMap((job) => job?.takes_from ?? []).concat(workers.flatMap((worker) => worker.takesFrom));
   return { workers, takenFrom: [...new Set(takenFrom)] };
+}
+
+export const definitionName = z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_-]*$/, "Use a simple name without paths");
+export const teamChange = z.discriminatedUnion("kind", [
+  z.strictObject({ kind: z.literal("job"), name: definitionName, settings: jobFile, replace: z.boolean().default(false) }),
+  z.strictObject({ kind: z.literal("worker"), name: definitionName, settings: workerFile, replace: z.boolean().default(false) }),
+]);
+export type TeamChange = z.output<typeof teamChange>;
+
+export function saveTeam(board: BoardSettings, input: TeamChange): Team {
+  const change = teamChange.parse(input);
+  const dir = change.kind === "job" ? jobsDir : workersDir;
+  const path = join(dir, `${change.name}.toml`);
+  if (existsSync(path) !== change.replace) throw new Error(change.replace ? `No definition at ${path}` : `${path} already exists; use replace explicitly`);
+  const text = stringify(change.settings);
+  const team = loadTeam(board, { path, text });
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(path, text, { flag: change.replace ? "w" : "wx" });
+  return team;
+}
+
+export function listJobs(): { name: string; settings: z.output<typeof jobFile> }[] {
+  return tomlFiles(jobsDir).map((path) => ({ name: nameOf(path), settings: loadToml(path, jobFile) }));
 }
 
 export function setPaused(board: BoardSettings, name: string, paused: boolean): Team {

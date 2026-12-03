@@ -165,6 +165,12 @@ export class Dispatcher {
     return held.cardId;
   }
 
+  heldCard(token: string): { card: CardDetails; allowed: string[] } {
+    const claim = this.activeClaim(token);
+    const card = this.card(claim.cardId);
+    return { card, allowed: this.board.movesFrom(card.column) };
+  }
+
   recordHandoff(cardId: number, token: string, to: string, summary: string): void {
     inTransaction(this.db, () => {
       this.actorFor(cardId, token);
