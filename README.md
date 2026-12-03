@@ -269,18 +269,17 @@ Ask mei for work, such as a change to code or a document, and the working agent 
 The columns are in `board.toml` in the home:
 
 ```toml
-attention = "ATTENTION"        # where a worker asks you something, and a card goes when a worker's turn went wrong; listen reports each one
 max_runs_per_card = 20         # runs of any worker on one card before it goes to attention
 corrective_resumes = 1         # resumes after a run ends without a valid finish
 run_timeout_minutes = 120      # stop one worker run after this long
 
 [columns.TODO]                 # one table per column, in the order mei board shows them
 description = "Cards ready for a worker."
-moves_to = ["DOING"]           # the columns a worker may move a card to from here, besides attention; left out means none
+moves_to = ["DOING"]           # the columns a worker may move a card to from here, besides ATTENTION; left out means none
 notify = false                 # report through listen each card a worker finishes into this column; left out means false
 ```
 
-`attention` must name a column, and so must every `moves_to`. Run `mei reload` after editing; an invalid board, or one that drops a column that still has cards, is reported and the old board stays in use.
+After your columns, `mei board` shows `ATTENTION`, mei's own column. A worker finishes its card there to ask you something, and mei puts a card there when a worker's turn went wrong. Its name and description are fixed in mei, so `board.toml` doesn't define it. A worker may always finish to it, and no job or worker takes cards from it. Every `moves_to` must name a column. Run `mei reload` after editing; an invalid board, or one that drops a column that still has cards, is reported and the old board stays in use.
 
 ```sh
 mei board                                   # the columns and their cards
