@@ -56,7 +56,7 @@ function noStep(event: InboxEvent, step: Step): Error {
   return new Error(`Event #${event.id} (${event.type}) has no ${step} step`);
 }
 
-const watchHint = `Never leave a process running when your turn ends. Start a script that runs longer than a few minutes with \`mei background watch\` as ${backgroundSkillPath} says: mei watches it and wakes you with how it ended.`;
+const watchHint = `Never leave a process running when your turn ends. Use the watch tool for a script that runs longer than a few minutes, as ${backgroundSkillPath} says: mei watches it and wakes you with how it ended.`;
 
 const backgroundHint = `## Background tasks
 
@@ -154,19 +154,20 @@ const work: Record<Step, Work> = {
   },
   background: async (event, deps, signal) => {
     if (event.type !== "task.background") throw noStep(event, "background");
-    const { text, role: roleName, folder } = event.payload;
-    const role = findRole(deps.config, roleName);
+    const { text, role: roleName, model, folder } = event.payload;
+    const role = findRole(deps.config, roleName, model);
     const sessionId = randomUUID();
     keepSession(deps.db, event.id, { sessionId });
     const topic = firstWords(text);
     const context = contextFor(undefined, shortTermMemory(deps.db));
-    openSession(deps.db, { id: sessionId, topic, role: role.name, folder, context });
+    openSession(deps.db, { id: sessionId, topic, role: role.name, model, folder, context });
     const { ok, response, error } = await deps.run({
       prompt: text,
       cwd: folder,
       sessionId,
       sessionDir: chatSessionsDir,
       model: role.model,
+      meiTools: true,
       appendSystemPrompt: [context, inBackground].filter(Boolean).join("\n\n"),
       logFile: logFileOf(event),
       timeoutMinutes: deps.config.background.timeoutMinutes,
@@ -204,9 +205,9 @@ const agentWorkByType: AgentWork = {
     const logFile = logFileOf(event);
     const onLine = (line: string) => deps.onLine(event.id, line);
 
-    const { sessionId, topic, role, folder, isNew, reason, context } = await route(deps, text);
+    const { sessionId, topic, role, modelOverride, folder, isNew, reason, context } = await route(deps, text);
     keepSession(deps.db, event.id, { sessionId });
-    openSession(deps.db, { id: sessionId, topic, role: role.name, folder, context });
+    openSession(deps.db, { id: sessionId, topic, role: role.name, model: modelOverride, folder, context });
     const routeLine = JSON.stringify({ type: "mei_route", sessionId, topic, role: role.name, folder, isNew, reason });
     appendFileSync(logFile, `${routeLine}\n`);
     onLine(routeLine);
@@ -217,6 +218,7 @@ const agentWorkByType: AgentWork = {
       sessionId,
       sessionDir: chatSessionsDir,
       model: role.model,
+      meiTools: true,
       appendSystemPrompt: [context, boardHint, backgroundHint].filter(Boolean).join("\n\n"),
       logFile,
       onLine,
@@ -228,12 +230,12 @@ const agentWorkByType: AgentWork = {
     const { command, folder, sessionId, attempt } = event.payload;
     const next =
       attempt < maxScriptAttempts
-        ? `If it did not, find out why, fix it, and start it again with \`mei background watch\`, never in the foreground, which mei allows ${maxScriptAttempts - attempt} more times.`
+        ? `If it did not, find out why, fix it, and start it again with the watch tool, never in the foreground, which mei allows ${maxScriptAttempts - attempt} more times.`
         : "mei will not start it again, so if it did not, say why and what you would try next.";
     return resumeSession(event, deps, signal, {
       sessionId,
       newTopic: firstWords(command),
-      prompt: `The script you started with \`mei background watch\` has ended: \`${command}\`, run in ${folder}. ${event.handoff}\n\nCheck whether it did what it was meant to do. ${next} Then report to the user what came of it.`,
+      prompt: `The script you started with the watch tool has ended: \`${command}\`, run in ${folder}. ${event.handoff}\n\nCheck whether it did what it was meant to do. ${next} Then report to the user what came of it.`,
       instructions: inBackground,
     });
   },
@@ -245,14 +247,21 @@ const agentWorkByType: AgentWork = {
     return resumeSession(event, deps, signal, {
       sessionId,
       newTopic: title,
-      prompt: `Card #${cardId} "${title}" on the task board moved to ${column}: ${summary}\n\nRun \`mei board show ${cardId}\` for its comments and history, then tell the user what happened, with the card's number.${decide}`,
+      prompt: `Card #${cardId} "${title}" on the task board moved to ${column}: ${summary}\n\nUse the card tool to read #${cardId} and its comments and history, then tell the user what happened, with the card's number.${decide}`,
     });
   },
   "timer.fired": async (event, deps) => {
     const job = event.payload;
     if (!("prompt" in job)) throw noStep(event, "agent");
     const output = event.handoff;
+    const sessionId = randomUUID();
+    const role = findRole(deps.config, job.role).name;
+    openSession(deps.db, { id: sessionId, topic: job.name, role, model: job.role === undefined ? job.model : undefined, folder: home, context: "" });
+    keepSession(deps.db, event.id, { sessionId });
     const { ok, response, error } = await deps.run({
+      sessionId,
+      sessionDir: chatSessionsDir,
+      meiTools: true,
       prompt: fillPrompt(readFileSync(join(home, job.prompt), "utf8"), {
         now: new Date().toLocaleString(),
         last_run: lastRunText(deps.db, job),
@@ -263,7 +272,7 @@ const agentWorkByType: AgentWork = {
       logFile: logFileOf(event),
     });
     if (!ok) throw new Error(error);
-    return { output: response, topic: job.name };
+    return { output: response, sessionId, topic: job.name };
   },
   "session.idle": async (event, deps) => {
     const { sessionId } = event.payload;
@@ -309,17 +318,18 @@ async function resumeSession(
   { sessionId, newTopic, prompt, instructions }: Resumption,
 ): Promise<StepOutput> {
   const session = findSession(deps.db, sessionId);
-  const role = findRole(deps.config, session?.role);
+  const role = findRole(deps.config, session?.role, session?.model);
   const topic = session?.topic ?? newTopic;
   const folder = session?.folder || home;
   const context = session?.context ?? contextFor(undefined, shortTermMemory(deps.db));
-  openSession(deps.db, { id: sessionId, topic, role: role.name, folder, context });
+  openSession(deps.db, { id: sessionId, topic, role: role.name, model: session?.model, folder, context });
   const { ok, response, error } = await deps.run({
     prompt,
     cwd: folder,
     sessionId,
     sessionDir: chatSessionsDir,
     model: role.model,
+    meiTools: true,
     appendSystemPrompt: [context, instructions].filter(Boolean).join("\n\n"),
     logFile: logFileOf(event),
     timeoutMinutes: deps.config.background.timeoutMinutes,

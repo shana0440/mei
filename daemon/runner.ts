@@ -10,6 +10,7 @@ export type RunOptions = {
   sessionDir?: string;
   model?: string;
   tools?: boolean;
+  meiTools?: boolean;
   contextFiles?: boolean;
   appendSystemPrompt?: string;
   logFile?: string;
@@ -64,6 +65,7 @@ function runArgs(options: RunOptions, cwd: string): string[] {
   return [
     "--mode",
     "json",
+    ...(options.meiTools ? ["--extension", join(import.meta.dirname, "mcp-extension.ts")] : []),
     ...sessionArgs(options),
     ...(options.model ? ["--model", options.model] : []),
     ...(options.tools === false ? ["--no-tools"] : []),
@@ -102,7 +104,17 @@ export async function run(options: RunOptions): Promise<RunResult> {
   const cwd = options.cwd ?? home;
   const child = spawn("pi-bolt", runArgs(options, cwd), {
     cwd,
-    env: { ...process.env, ...options.env },
+    env: {
+      ...process.env,
+      ...options.env,
+      ...(options.meiTools ? {
+        MEI_NODE: process.execPath,
+        MEI_MCP_SERVER: join(import.meta.dirname, "mcp.ts"),
+        MEI_HOME: home,
+        MEI_CWD: cwd,
+        MEI_SESSION_ID: options.sessionId ?? "",
+      } : {}),
+    },
     detached: stoppable,
     stdio: ["ignore", "pipe", "pipe"],
   });

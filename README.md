@@ -201,7 +201,7 @@ The command runs as soon as it is due; the prompt then waits its turn with the o
 
 Ask mei to schedule something and it writes the script or prompt and adds the schedule, following the `schedule` skill in the home.
 
-Every prompt run starts a fresh conversation that is not kept. A run that was due while the daemon was stopped happens once when the daemon starts.
+Every prompt run starts a fresh session, with its transcript kept in `state/sessions/chat/`. Cards, background tasks and watched scripts created through its tools keep that session as their origin, so their results can continue it. The session keeps the selected role, or an explicit model override; background tasks inherit that selection. Like chat sessions, it is summarized after `[idle].after_minutes` of inactivity and enters short-term memory for later conversations and dreams. Scheduled results alone do not become chat-routing candidates; a later card or script report can bring the session into chat. A run that was due while the daemon was stopped happens once when the daemon starts.
 
 A prompt file is plain text. mei replaces these placeholders before the run, and any other `{{name}}` fails the run:
 
@@ -227,7 +227,7 @@ npm run schedule -- enable standup
 npm run schedule -- remove standup      # delete its block; its script or prompt stays
 ```
 
-`add` sends the description to mei as a chat message, and mei follows the `schedule` skill: it decides on a command, a prompt or both, writes the script or prompt, adds the block, reloads, runs the job once and answers with what it made.
+`add` sends the description to mei as a chat message, and mei follows the `schedule` skill: it decides on a command, a prompt or both, writes the script or prompt, saves the validated definition through MCP, runs the job once and answers with what it made.
 
 `remove`, `enable` and `disable` change the block in `config.toml` and apply it to the running daemon, the same as editing the file and running `mei reload`. An unknown name is reported, and an invalid `config.toml` is reported and left unchanged.
 
@@ -254,7 +254,7 @@ Background tasks run one at a time, alongside chat. A run longer than `[backgrou
 
 ### Watched scripts
 
-An agent that starts a long script, such as training a model or processing many large files, hands it to mei with `mei background watch "<command>"` instead of leaving it running after its turn, following the `background` skill. mei runs it with `sh -c` in the folder the command was given in. Its output goes to `state/logs/<number>.output`, and `mei background list` shows how long it has run and the last line it printed. A watched script has no time limit, and several run side by side; `mei background cancel` stops one with everything it started.
+An agent that starts a long script, such as training a model or processing many large files, hands it to mei with the watch MCP tool instead of leaving it running after its turn, following the `background` skill. mei runs it with `sh -c` in the folder the command was given in. Its output goes to `state/logs/<number>.output`, and `mei background list` shows how long it has run and the last line it printed. A watched script has no time limit, and several run side by side; `mei background cancel` stops one with everything it started.
 
 When the script ends, successfully or not, mei resumes the session that started it with the exit status and the end of the output. That agent checks whether the script did what it was meant to, fixes it and watches it again if not (at most three runs in a row), and its report reaches you through [`listen`](#receiving-results) like any background result. The resumed run waits while that session is still busy, and it is stopped after `[background] timeout_minutes` like a background task. Watched from a terminal, outside any session, the script's result goes to a new session.
 
@@ -293,9 +293,19 @@ mei board move 12 DONE
 
 You can move a card to any column, except a card a worker holds. A worker holds one card at a time, a card has one holder at a time, and the worker releases it by finishing it into a column its column `moves_to` or into attention, with a summary for whoever comes next. Every change, with who made it and when, is in `mei board show`.
 
-Each time a worker takes a card, it works in a new session. `mei board show` lists those sessions in order, and the session the card was added in: a conversation, or a worker's turn when a worker split its card into this one. Their transcripts are `state/sessions/workers/<time>_<session>.jsonl` and `state/sessions/chat/<time>_<session>.jsonl` in the home.
+Each time a worker takes a card, it works in a new session. `mei board show` lists those sessions in order, and the session the card was added in. Older cards can link to a worker's turn that created sub-cards; current workers request follow-up work in their handoff instead. Their transcripts are `state/sessions/workers/<time>_<session>.jsonl` and `state/sessions/chat/<time>_<session>.jsonl` in the home.
 
 `mei board`, `mei board show` and `mei board tags` print JSON with `--json`, for programs such as a board UI.
+
+### Agent tools
+
+mei gives conversation, background and scheduled agents typed commands through MCP. Workers get only card, comment and finish, bound to the card they hold; finish lists the allowed destination columns. The turn token stays in the server environment, not tool arguments or prompts. The daemon still owns the database and enforces claims and releases. These tools are not a sandbox: agents retain their normal file and shell access.
+
+Tool-using owner and worker Pi runs load a small extension that registers the stdio MCP server under a random per-run name, independently of the worker's turn token. This avoids collisions with servers in user or project `mcp.json`. Resumed sessions use the currently declared tools, whose namespace changes between runs. No MCP configuration, project trust or authentication configuration is changed; normal user MCP servers remain available. Routing and voice runs use `--no-tools`; summarization and dream runs retain the user's normal tools but receive no mei server. Notifications follow the user's Pi profile.
+
+Other MCP clients can launch `node /path/to/mei/daemon/mcp.ts` with MEI_HOME pointing at a running daemon's home. Owner tools use MEI_SESSION_ID (or PI_SESSION_ID) for conversation provenance and MEI_CWD (or the server's working directory) for watched scripts. Setting MEI_WORKER_TURN selects worker tools and requires an active daemon turn; an invalid token fails rather than exposing owner tools.
+
+Existing homes keep their skills until you select the changed skills with `mei update`.
 
 ### Workers
 
@@ -333,11 +343,7 @@ mei worker stop bob      # interrupt Bob's run; he is resumed once to comment an
 mei worker stop bob --kill   # stop Bob with no resume; his card goes to attention
 ```
 
-A worker runs beside chat in a fresh session in mei's home, with the job's and worker's instructions, the card, its comments and history, and the board's columns. It does not get mei's home `AGENTS.md`, memory or notebooks. While running, the worker comments on the card with `mei board comment` and ends its turn with:
-
-```sh
-mei board finish 12 --to REVIEW --summary "What was done and what remains"
-```
+A worker runs beside chat in a fresh session in mei's home, with the job's and worker's instructions, the card, its comments and history, and the board's columns. It does not get mei's home `AGENTS.md`, memory or notebooks. While running, the worker uses the MCP `card` tool to read its held card, `comment` to leave information, and `finish` to end its turn with a destination and handoff summary. The tools supply the card identity and allowed destinations; the worker supplies no card ID or turn token.
 
 Only a running worker can finish its own card. A column the card can't move to is rejected with the columns it can. When the run ends, mei applies the finish and releases the card. A run without a valid finish is resumed in the same session up to `corrective_resumes` times, then the card goes to attention with a comment saying why. `run_timeout_minutes` stops a run and the same check applies. Runs of every worker on a card count toward `max_runs_per_card`.
 
@@ -347,7 +353,7 @@ When a card goes to attention or a worker finishes it into a column with `notify
 
 While a worker's agent runs, its process id is in `state/workers/<name>.pid`; the file is removed once the run and every process it started have exited. A turn outlives a restart of the daemon. When mei starts and finds a pid file for a worker that holds a card, it stops what is left of that run, every process started with that turn, and makes sure they have exited. If the worker had already finished the card, mei applies the finish; otherwise it resumes the same session to continue the card, and that run counts toward `max_runs_per_card` like any other. If a process won't exit, the card stays held and mei comments which processes are left; stop them and run `mei reload` to try again.
 
-Ask mei to add a job or a worker and it follows the `add-job` or `add-worker` skill in the home: it asks you for what it needs, writes the file, reloads and shows which cards the worker could take. An existing home gets these skills from `mei update`.
+Ask mei to add a job or a worker and it follows the `add-job` or `add-worker` skill in the home: it asks you for what it needs, uses `save_team` to validate, save and apply the definition, then shows which cards the worker could take. An existing home gets these skills from `mei update`.
 
 `mei board` marks a card that no worker can take when it sits in a column some job or worker takes from. That means it is missing a tag, or every worker who could take it is paused. `mei board add` says so too when no worker can take the card it added. `mei worker list` and `show` print JSON with `--json`, and so does `mei board`, with `nobodyCanTake` on each card.
 

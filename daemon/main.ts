@@ -8,7 +8,7 @@ import { runCommand } from "./client.ts";
 import { loadConfig } from "./config.ts";
 import type { Config } from "./config.ts";
 import { openDb } from "./db.ts";
-import { canTake, listWorker, loadTeam, markCards, nobodyCanTake, setPaused } from "./jobs.ts";
+import { canTake, listJobs, listWorker, listWorkerDefinitions, loadTeam, markCards, nobodyCanTake, saveTeam, setPaused } from "./jobs.ts";
 import type { Team } from "./jobs.ts";
 import {
   addEvent,
@@ -81,7 +81,7 @@ await runCommand(async () => {
     onFinished: (event) => {
       const origin = event.type === "task.background" ? event.payload.origin
         : event.type === "task.script" ? event.payload.sessionId : undefined;
-      const inSession: EventType[] = ["user.message", "task.background", "task.script", "card.report"];
+      const inSession: EventType[] = ["user.message", "task.background", "task.script", "card.report", "timer.fired"];
       const sessions = inSession.includes(event.type) ? [event.sessionId, origin] : [];
       for (const id of new Set(sessions)) {
         if (id && findSession(db, id)) setIdleTimer(db, id, Date.now() + config.idle.afterMinutes * 60_000);
@@ -164,6 +164,7 @@ await runCommand(async () => {
         origin: fromSession,
         say: say ?? false,
         role: session?.role || config.router.defaultRole,
+        model: session?.model ?? undefined,
         folder: session?.folder || home,
       };
       const eventId = addEvent(db, { type: "task.background", payload, runAt: at }, now);
@@ -255,6 +256,12 @@ await runCommand(async () => {
         progress.emit(`finished:${event.id}`, { ...event, error: "Cleared by memory reset" });
       }
       rearm();
+      return {};
+    },
+    heldCard: ({ turnToken }) => dispatcher.heldCard(turnToken),
+    settings: () => ({ roles: config.roles, jobs: listJobs(), workers: listWorkerDefinitions() }),
+    saveTeam: ({ change }) => {
+      setTeam(saveTeam(board.settings, change));
       return {};
     },
     board: () => ({ columns: markCards(team, dispatcher.listColumns()) }),

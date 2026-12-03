@@ -11,6 +11,7 @@ export type Session = {
   id: string;
   topic: string;
   role: string;
+  model: string | null;
   folder: string;
   context: string;
   lastActiveAt: number;
@@ -21,21 +22,21 @@ export type SummarizedSession = { id: string; topic: string; closedAt: number; s
 
 export type RecentMessage = { id: number; sessionId: string; topic: string; at: number; message: string; reply: string };
 
-type NewSession = { id: string; topic: string; role: string; folder: string; context: string };
+type NewSession = { id: string; topic: string; role: string; model?: string | null; folder: string; context: string };
 
 export function openSession(db: DatabaseSync, session: NewSession): void {
-  const { id, topic, role, folder, context } = session;
+  const { id, topic, role, model, folder, context } = session;
   db.prepare(
-    `INSERT INTO sessions (id, topic, role, folder, context) VALUES (?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING`,
-  ).run(id, topic, role, folder, context);
+    `INSERT INTO sessions (id, topic, role, model, folder, context) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING`,
+  ).run(id, topic, role, model ?? null, folder, context);
 }
 
 export function findSession(db: DatabaseSync, id: string): Session | undefined {
   return db
     .prepare(
-      `SELECT id, topic, role, folder, context, summary,
+      `SELECT id, topic, role, model, folder, context, summary,
          (SELECT COALESCE(MAX(finished_at), 0) FROM events
-          WHERE session_id = sessions.id AND type IN ('user.message', 'task.background', 'task.script', 'card.report')) AS lastActiveAt
+          WHERE session_id = sessions.id AND type IN ('user.message', 'task.background', 'task.script', 'card.report', 'timer.fired')) AS lastActiveAt
        FROM sessions WHERE id = ?`,
     )
     .get(id) as Session | undefined;

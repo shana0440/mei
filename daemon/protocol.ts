@@ -1,7 +1,7 @@
 import type { CardDetails, CardEdit, CardRequest } from "./dispatcher.ts";
 import type { Schedule } from "./config.ts";
 import type { BackgroundEvent, InboxEvent } from "./inbox.ts";
-import type { MarkedColumn, WorkerDetails, WorkerListing } from "./jobs.ts";
+import type { MarkedColumn, TeamChange, WorkerDetails, WorkerListing, listJobs } from "./jobs.ts";
 import type { ScheduleChange } from "./schedules.ts";
 import type { ConversationMessage, SummarizedSession } from "./sessions.ts";
 import type { Timer } from "./timers.ts";
@@ -9,6 +9,9 @@ import type { Timer } from "./timers.ts";
 export type ScheduleListing = Schedule & { dueAt: number | null };
 
 export type Requests = {
+  heldCard: { message: { turnToken: string }; reply: { card: CardDetails; allowed: string[] } };
+  settings: { message: {}; reply: { roles: import("./config.ts").Role[]; jobs: ReturnType<typeof listJobs> } };
+  saveTeam: { message: { change: TeamChange }; reply: {} };
   history: { message: { sessionId?: string }; reply: { messages: ConversationMessage[] } };
   chat: { message: { text: string; debug?: boolean }; reply: { result: string; topic: string } };
   job: { message: { name: string }; reply: { eventId: number } };
