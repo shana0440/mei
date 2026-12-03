@@ -23,6 +23,6 @@ A worker is `workers/<name>.toml`, named in lowercase after the worker, like `bo
    ```
 
 4. Run `mei reload`. When it reports an error, fix the file and reload again until it succeeds.
-5. Run `mei worker show <name>` and `mei board`. Show the user the file, the cards the worker could take, and the cards marked "no worker can take it" that are left.
+5. Run `mei worker show <name>` and `mei board`. Show the user the file, the card the worker started on after the reload, if any, the other cards it could take, and the cards marked "no worker can take it" that are left.
 
 To change a worker, edit its file and reload; the change applies from its next card. `mei worker pause <name>` stops a worker taking new cards, and `mei worker resume <name>` lets it take them again.

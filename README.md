@@ -294,7 +294,7 @@ You can move a card to any column, except a card a worker holds. A worker holds 
 
 ### Workers
 
-A worker is a named agent, like Bob the developer, that takes cards from the board. Start one by hand with `mei worker run bob`.
+A worker is a named agent, like Bob the developer, that takes cards from the board. mei starts workers by themselves: whenever a card is added, tagged or moved, or a worker finishes a turn, is resumed or is added, each idle worker that isn't paused takes the oldest card it can. Different workers run side by side, so Alice can review one card while Bob works on the next.
 
 Each worker does one job. A job is a file in `jobs/` in the home, named after the job:
 
@@ -323,13 +323,12 @@ A worker can set `model`, `takes_from` and `requires_tags` to replace the job's.
 mei worker list          # each worker, its job and the card it holds
 mei worker show bob      # Bob's settings after overrides, and the cards he could take
 mei worker pause bob     # Bob takes no new cards; writes paused = true in workers/bob.toml
-mei worker resume bob
-mei worker run bob       # Bob takes his oldest card and works one turn
+mei worker resume bob    # Bob takes his oldest card, if there is one he can take
 mei worker stop bob      # interrupt Bob's run; he is resumed once to comment and finish his card
 mei worker stop bob --kill   # stop Bob with no resume; his card goes to attention
 ```
 
-`mei worker run` claims the oldest card the worker can take and moves it to the column it moves to. The worker runs beside chat in a fresh session in mei's home, with the job's and worker's instructions, the card, its comments and history, and the board's columns. It does not get mei's home `AGENTS.md`, memory or notebooks. While running, the worker comments on the card with `mei board comment` and ends its turn with:
+A worker runs beside chat in a fresh session in mei's home, with the job's and worker's instructions, the card, its comments and history, and the board's columns. It does not get mei's home `AGENTS.md`, memory or notebooks. While running, the worker comments on the card with `mei board comment` and ends its turn with:
 
 ```sh
 mei board finish 12 --to REVIEW --summary "What was done and what remains"
