@@ -285,7 +285,7 @@ moves_to = ["DOING"]           # the columns a worker may move a card to from he
 ```sh
 mei board                                   # the columns and their cards
 mei board show 12                           # one card, with its comments and history
-mei board tags                              # the tags on cards and the tags workers look for
+mei board tags                              # the tags to give a card: those on cards and those workers look for
 mei board add "Fix login" --description "..." --tag project/mei --tag bug   # to the first column, or --column <name>
 mei board comment 12 "Seen with plus signs in the address"
 mei board tag 12 ready-for-agent            # untag removes tags

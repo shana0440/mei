@@ -258,7 +258,7 @@ await runCommand(async () => {
     card: ({ id }) => ({ card: dispatcher.card(id) }),
     tags: () => {
       const tags = [...dispatcher.listCards().flatMap((card) => card.tags), ...team.workers.flatMap((worker) => worker.requiresTags)];
-      return { tags: [...new Set(tags)].sort() };
+      return { tags: [...new Set(tags)].filter((tag) => tag !== board.settings.helpTag).sort() };
     },
     addCard: ({ card }) => {
       const id = dispatcher.create(card, "user");
