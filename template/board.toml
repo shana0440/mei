@@ -1,12 +1,13 @@
 # The task board. Each [columns.<name>] is a stage a card can be in, in the
-# order mei board shows them. Workers move a card only to a column listed in
-# moves_to, or to attention; you can move a card to any column unless a worker
-# holds it.
-# Set notify = true on a column to have mei listen report each card a worker
-# finishes into it.
+# order mei board shows them. After them comes ATTENTION, mei's own column:
+# a worker finishes its card there to ask the user, and mei puts cards there
+# when a worker's turn went wrong. Workers move a card only to a column listed
+# in moves_to, or to ATTENTION; you can move a card to any column unless a
+# worker holds it.
+# mei listen reports every card that goes to ATTENTION; set notify = true on a
+# column to have it report each card a worker finishes into that column too.
 # Run mei reload after editing; an invalid board is rejected and the old one kept.
 
-attention = "ATTENTION"        # where a worker asks the user, and mei puts cards whose turn went wrong; mei listen reports each one
 max_runs_per_card = 20         # total runs across all workers and turns on a card
 corrective_resumes = 1         # chances to finish after a run ends without a valid finish
 run_timeout_minutes = 120     # stop each run after this long
@@ -18,9 +19,6 @@ moves_to = ["DOING"]
 [columns.DOING]
 description = "A worker is working on this card."
 moves_to = ["TODO", "DONE"]
-
-[columns.ATTENTION]
-description = "A worker needs the user, or its turn went wrong; the user decides what happens next."
 
 [columns.DONE]
 description = "Finished."
