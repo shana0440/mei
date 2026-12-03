@@ -130,6 +130,14 @@ export class Dispatcher {
     });
   }
 
+  heldCards(): Claim[] {
+    return this.db.prepare(`${selectClaim} WHERE released_at IS NULL ORDER BY id`).all() as Claim[];
+  }
+
+  remark(cardId: number, text: string): void {
+    Card.find(this.db, cardId).comment("mei", text);
+  }
+
   runsOn(cardId: number): number {
     const { count } = this.db.prepare(`SELECT COUNT(*) AS count FROM claim_runs r
       JOIN claims c ON c.id = r.claim_id WHERE c.card_id = ?`).get(cardId) as { count: number };

@@ -188,6 +188,7 @@ await runCommand(async () => {
       apply(nextConfig);
       board.settings = nextBoard;
       team = nextTeam;
+      turns.recover();
       return {};
     },
     schedules: () => {
@@ -273,5 +274,6 @@ await runCommand(async () => {
     }),
   });
 
+  turns.recover();
   console.log("mei daemon started");
 });
