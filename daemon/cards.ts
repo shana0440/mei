@@ -1,5 +1,9 @@
+import checkbox from "@inquirer/checkbox";
+import { appendFileSync, mkdirSync } from "node:fs";
+import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { request, runCommand } from "./client.ts";
+import { notebooksDir } from "./paths.ts";
 import type { CardChange } from "./card.ts";
 import type { CardDetails } from "./dispatcher.ts";
 import type { MarkedCard, MarkedColumn } from "./jobs.ts";
@@ -77,6 +81,25 @@ function printRetro({ account, lessons }: Retro): void {
   for (const proposed of lessons) console.log(`\n${describeLesson(proposed)}`);
 }
 
+function keep(cardId: number, { cause, title, lesson, evidence, notebook }: Lesson): string {
+  const file = join(notebooksDir, `${notebook}.md`);
+  const today = new Date().toLocaleDateString("sv");
+  mkdirSync(notebooksDir, { recursive: true });
+  appendFileSync(file, `\n## ${title} (${today})\n\n${lesson}\n\nLearned in the retro of #${cardId} (${cause}): ${evidence}\n`);
+  return file;
+}
+
+async function approve(cardId: number, lessons: Lesson[]): Promise<void> {
+  if (lessons.length === 0) return;
+  if (!process.stdin.isTTY) throw new Error("Run mei board retro in a terminal to choose which lessons go into the notebooks");
+  const chosen = await checkbox({
+    message: "Write these lessons into the notebooks",
+    choices: lessons.map((lesson) => ({ name: `${lesson.title}  (notebooks/${lesson.notebook}.md)`, value: lesson })),
+  });
+  for (const lesson of chosen) console.log(`Wrote "${lesson.title}" into ${keep(cardId, lesson)}`);
+  if (chosen.length === 0) console.log("No lessons written");
+}
+
 await runCommand(async () => {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
@@ -146,6 +169,7 @@ await runCommand(async () => {
     console.error(`Holding a retro on #${id}; this reads every worker session and can take a few minutes`);
     const { retro } = await request({ type: "retro", id });
     print(retro, printRetro);
+    if (!values.json) await approve(id, retro.lessons);
     return;
   }
   throw new Error(usage);
