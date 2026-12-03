@@ -268,7 +268,6 @@ The columns are in `board.toml` in the home:
 
 ```toml
 attention = "ATTENTION"        # where a card goes when a worker's turn went wrong
-waiting_for_user = "WAITING"   # where a worker puts a question for you
 max_runs_per_card = 20         # runs of any worker on one card before it goes to attention
 corrective_resumes = 1         # resumes after a run ends without a valid finish
 run_timeout_minutes = 120      # stop one worker run after this long
@@ -278,7 +277,7 @@ description = "Cards ready for a worker."
 moves_to = ["DOING"]           # the columns a worker may move a card to from here; left out means none
 ```
 
-`attention` and `waiting_for_user` must name columns, and so must every `moves_to`. Run `mei reload` after editing; an invalid board, or one that drops a column that still has cards, is reported and the old board stays in use.
+`attention` must name a column, and so must every `moves_to`. Run `mei reload` after editing; an invalid board, or one that drops a column that still has cards, is reported and the old board stays in use.
 
 ```sh
 mei board                                   # the columns and their cards
