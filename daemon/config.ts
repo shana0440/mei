@@ -57,11 +57,11 @@ function promptPart({ prompt, role, model }: ScheduleTable, models: Map<string, 
   }
   if (!existsSync(join(home, prompt))) fail(`the prompt file ${prompt} does not exist`);
   if (role !== undefined && model !== undefined) fail("needs at most one of role or model");
-  if (model !== undefined) return { prompt, model };
+  if (model !== undefined) return { prompt, model, role: undefined };
   const roleName = role ?? defaultRole;
   const roleModel = models.get(roleName);
   if (roleModel === undefined) return fail(`role "${roleName}" is not defined under [roles]`);
-  return { prompt, model: roleModel };
+  return { prompt, model: roleModel, role: roleName };
 }
 
 function scheduledJob(schedule: ScheduleTable, models: Map<string, string>, defaultRole: string, fail: Fail) {

@@ -12,13 +12,14 @@ export type Route = {
   sessionId: string;
   topic: string;
   role: Role;
+  modelOverride?: string | null;
   folder: string;
   isNew: boolean;
   reason: string;
   context: string;
 };
 type Answer = { follows?: unknown; topic?: unknown; role?: unknown; folder?: unknown; reason?: unknown };
-type Pick = { topic: string; reason: string; continued?: Session; role?: unknown; folder?: unknown };
+type Pick = { topic: string; reason: string; continued?: Session; role?: unknown; model?: string | null; folder?: unknown };
 
 const exchangeLength = 500;
 const recentCount = 10;
@@ -43,11 +44,10 @@ function findFolder(answer: unknown): string {
   return listed && existsSync(folder) && statSync(folder).isDirectory() ? folder : home;
 }
 
-export function findRole(config: Config, name: unknown): Role {
-  return (
-    config.roles.find((role) => role.name === name) ??
-    (config.roles.find((role) => role.name === config.router.defaultRole) as Role)
-  );
+export function findRole(config: Config, name: unknown, model?: string | null): Role {
+  const role = config.roles.find((role) => role.name === name) ??
+    (config.roles.find((role) => role.name === config.router.defaultRole) as Role);
+  return model === undefined || model === null ? role : { ...role, model };
 }
 
 export function firstWords(text: string): string {
@@ -77,10 +77,11 @@ export function contextFor(continued: Session | undefined, summaries: Summarized
 
 export async function route({ db, config, run }: Deps, text: string): Promise<Route> {
   const messages = recentMessages(db, recentCount);
-  const newSession = ({ topic, reason, continued, role, folder }: Pick): Route => ({
+  const newSession = ({ topic, reason, continued, role, model, folder }: Pick): Route => ({
     sessionId: randomUUID(),
     topic,
-    role: findRole(config, role),
+    role: findRole(config, role, model),
+    modelOverride: model,
     folder: findFolder(folder),
     isNew: true,
     reason,
@@ -119,8 +120,8 @@ export async function route({ db, config, run }: Deps, text: string): Promise<Ro
     return newSession({ topic: firstWords(text), reason: `The router gave no usable answer: ${cut(response, 200)}` });
   }
   if (session.lastActiveAt < Date.now() - config.idle.afterMinutes * 60_000) {
-    return newSession({ topic: session.topic, reason, continued: session, role: session.role, folder: session.folder });
+    return newSession({ topic: session.topic, reason, continued: session, role: session.role, model: session.model, folder: session.folder });
   }
-  const { id, topic, role, folder, context } = session;
-  return { sessionId: id, topic, role: findRole(config, role), folder: folder || home, isNew: false, reason, context };
+  const { id, topic, role, model, folder, context } = session;
+  return { sessionId: id, topic, role: findRole(config, role, model), modelOverride: model, folder: folder || home, isNew: false, reason, context };
 }

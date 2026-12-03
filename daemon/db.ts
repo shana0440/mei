@@ -156,6 +156,7 @@ const migrations = [
      SELECT id, COALESCE(json_extract(payload, '$.origin'), json_extract(payload, '$.sessionId'), session_id),
             finished_at, 'assistant', COALESCE(error, result)
      FROM events WHERE type IN ('user.message','task.script','task.background','card.report') AND status IN ('done','failed')`,
+  "ALTER TABLE sessions ADD COLUMN model TEXT",
 ];
 
 export function openDb(path: string): DatabaseSync {
