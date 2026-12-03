@@ -354,10 +354,12 @@ Ask mei to add a job or a worker and it follows the `add-job` or `add-worker` sk
 Nothing is learned from a card on its own. When you want to learn from one, such as a card that went back from review, hold a retro on it:
 
 ```sh
-mei board retro 12                          # propose lessons from #12 and the sub-cards its workers added
+mei board retro 12                          # propose lessons from #12 and the sub-cards its workers added, then pick which to keep
 ```
 
-The retro reads the card's comments and history, the session of every worker turn on it, resumes included, and the conversation that added it. A worker can split a card by adding sub-cards during its turn, so the retro reads those too, and theirs in turn. On a sub-card, the conversation is the turn of the worker that added it. For each place the work went off course, it tells apart a card that was missing information, a split into sub-cards that lost part of the work, and a worker's mistake, and proposes lessons for the agent who writes the next cards, each citing what happened. It only reads: it changes no card, job or worker. It runs with the model of the role of the conversation that added the card, or of `router.default_role`, and stops after `[background] timeout_minutes`. Its instructions are in `prompts/retro.md` in this checkout, and its log is `state/logs/retro-<card>-<time>.jsonl`. `--json` prints the proposal as JSON.
+The retro reads the card's comments and history, the session of every worker turn on it, resumes included, and the conversation that added it. A worker can split a card by adding sub-cards during its turn, so the retro reads those too, and theirs in turn. On a sub-card, the conversation is the turn of the worker that added it. For each place the work went off course, it tells apart a card that was missing information, a split into sub-cards that lost part of the work, and a worker's mistake, and proposes lessons for the agent who writes the next cards, each citing what happened. It only reads: it changes no card, job or worker. It runs with the model of the role of the conversation that added the card, or of `router.default_role`, and stops after `[background] timeout_minutes`. Its instructions are in `prompts/retro.md` in this checkout, and its log is `state/logs/retro-<card>-<time>.jsonl`.
+
+You then tick the lessons to keep, and only those are written into `notebooks/` in the home, each under its own heading in the notebook the retro picked for it, citing the card. The agent that writes cards reads the notebooks, so the next cards carry the lessons. Picking needs a terminal. `--json` prints the proposal as JSON and writes nothing.
 
 ## Receiving results
 
