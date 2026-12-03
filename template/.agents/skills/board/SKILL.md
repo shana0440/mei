@@ -15,7 +15,7 @@ Use mei's MCP tools. Classify work by what it actually requires: `coding` means 
    - what to do and what done looks like;
    - where the work happens: a Path from PROJECTS.md, or starting files and links;
    - user preferences, constraints, and relevant lessons from memory/ and notebooks/.
-4. Use add_card with truthful tags. Let it use the first column unless another column's description fits better. Check its action:
+4. Use add_card with truthful tags and `suitableWorkers`: the names of the workers you judged genuinely suitable in step 2. Only these workers may claim the card in the chosen column, even if the roster changes while it waits; downstream columns use their normal job selectors. Let it use the first column unless another column's description fits better. Check its action:
    - `delegated`: tell the user the card's number, title and scope, then end your turn. Busy workers take queued work later.
    - `handle_directly`: no card was created. Do the work yourself when possible. Keep the same truthful classification rather than retrying with worker-qualifying tags or asking the user to add workers.
 

@@ -157,6 +157,11 @@ const migrations = [
             finished_at, 'assistant', COALESCE(error, result)
      FROM events WHERE type IN ('user.message','task.script','task.background','card.report') AND status IN ('done','failed')`,
   "ALTER TABLE sessions ADD COLUMN model TEXT",
+  `CREATE TABLE card_routes (
+     card_id INTEGER PRIMARY KEY REFERENCES cards (id),
+     column_name TEXT NOT NULL,
+     workers TEXT NOT NULL
+   )`,
 ];
 
 export function openDb(path: string): DatabaseSync {

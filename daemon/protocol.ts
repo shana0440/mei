@@ -36,7 +36,7 @@ export type Requests = {
   card: { message: { id: number }; reply: { card: CardDetails } };
   tags: { message: {}; reply: { tags: string[] } };
   addCard: { message: { card: CardRequest }; reply: { id: number; nobodyCanTake: boolean } };
-  delegateCard: { message: { card: CardRequest }; reply: Delegation };
+  delegateCard: { message: { card: CardRequest; suitableWorkers: string[] }; reply: Delegation };
   editCard: { message: { edit: CardEdit; turnToken?: string }; reply: {} };
   finishCard: { message: { id: number; to: string; summary: string; turnToken: string }; reply: {} };
   workers: { message: {}; reply: { workers: WorkerListing[] } };

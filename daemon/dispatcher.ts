@@ -12,7 +12,7 @@ import { canTake, matchesWork } from "./jobs.ts";
 import type { Team, WorkerSettings } from "./jobs.ts";
 import { logsDir } from "./paths.ts";
 
-export type CardSummary = { id: number; title: string; column: string; tags: string[]; holder: string | null };
+export type CardSummary = { id: number; title: string; column: string; tags: string[]; holder: string | null; suitableWorkers?: string[] };
 export type WorkerTurn = { worker: string; sessionId: string };
 export type CardDetails = CardContent & CardSummary & { turns: WorkerTurn[] };
 export type ColumnListing = Column & { cards: CardSummary[] };
@@ -79,21 +79,25 @@ export class Dispatcher {
     return { ...Card.find(this.db, id).content(), ...this.summary(id), turns };
   }
 
-  delegate(team: Team, card: CardRequest): Delegation {
+  delegate(team: Team, card: CardRequest, suitableWorkers: string[]): Delegation {
     const column = this.board.column(card.column ?? this.board.settings.columns[0].name).name;
-    const matching = team.workers.filter((worker) => matchesWork(worker, { column, tags: card.tags }));
+    const matching = team.workers.filter((worker) => suitableWorkers.includes(worker.name) && matchesWork(worker, { column, tags: card.tags }));
     const workers = matching.filter((worker) => !worker.paused).map((worker) => worker.name);
     if (workers.length === 0) {
       return { action: "handle_directly", reason: matching.length === 0 ? "no_matching_worker" : "workers_paused" };
     }
-    return { action: "delegated", id: this.create(card, "user"), workers };
+    return { action: "delegated", id: this.create(card, "user", workers), workers };
   }
 
-  create({ column, ...fields }: CardRequest, actor: string): number {
+  create({ column, ...fields }: CardRequest, actor: string, suitableWorkers?: string[]): number {
     const to = this.board.column(column ?? this.board.settings.columns[0].name).name;
     const id = inTransaction(this.db, () => {
       const card = Card.create(this.db, fields);
       this.board.put(card.id, to);
+      if (suitableWorkers !== undefined) {
+        this.db.prepare("INSERT INTO card_routes (card_id, column_name, workers) VALUES (?, ?, ?)")
+          .run(card.id, to, JSON.stringify(suitableWorkers));
+      }
       card.record(actor, { type: "created", column: to, title: fields.title, description: fields.description, tags: card.tags });
       return card.id;
     });
@@ -360,7 +364,13 @@ export class Dispatcher {
   private summary(cardId: number): CardSummary {
     const card = Card.find(this.db, cardId);
     const { tags } = card;
-    return { id: card.id, title: card.title, column: this.board.columnOf(card.id), tags, holder: this.holderOf(card.id) };
+    const column = this.board.columnOf(card.id);
+    const route = this.db.prepare("SELECT workers FROM card_routes WHERE card_id = ? AND column_name = ?")
+      .get(card.id, column) as { workers: string } | undefined;
+    return {
+      id: card.id, title: card.title, column, tags, holder: this.holderOf(card.id),
+      ...(route ? { suitableWorkers: JSON.parse(route.workers) as string[] } : {}),
+    };
   }
 
   private end(claim: Claim): void {
