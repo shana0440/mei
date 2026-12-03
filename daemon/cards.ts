@@ -7,6 +7,7 @@ import type { MarkedCard, MarkedColumn } from "./jobs.ts";
 const usage = `Usage:
   mei board [--json]
   mei board show <card> [--json]
+  mei board tags [--json]
   mei board add "<title>" [--description <text>] [--tag <tag>]... [--column <column>]
   mei board comment <card> "<text>"
   mei board tag <card> <tag>...
@@ -92,6 +93,11 @@ await runCommand(async () => {
   if (action === "show" && args.length === 1) {
     const { card } = await request({ type: "card", id: cardId(args[0]) });
     print(card, printCard);
+    return;
+  }
+  if (action === "tags" && args.length === 0) {
+    const { tags } = await request({ type: "tags" });
+    print(tags, (tags) => console.log(tags.join("\n") || "No tags yet"));
     return;
   }
   if (action === "add" && args.length === 1) {

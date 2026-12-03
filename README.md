@@ -282,6 +282,7 @@ moves_to = ["DOING"]           # the columns a worker may move a card to from he
 ```sh
 mei board                                   # the columns and their cards
 mei board show 12                           # one card, with its comments and history
+mei board tags                              # the tags on cards and the tags workers look for
 mei board add "Fix login" --description "..." --tag project/mei --tag bug   # to the first column, or --column <name>
 mei board comment 12 "Seen with plus signs in the address"
 mei board tag 12 ready-for-agent            # untag removes tags
@@ -290,7 +291,7 @@ mei board move 12 DONE
 
 You can move a card to any column, except a card a worker holds. A worker holds one card at a time, a card has one holder at a time, and the worker releases it by finishing it into a column its column `moves_to`, with a summary for whoever comes next. Every change, with who made it and when, is in `mei board show`.
 
-`mei board` and `mei board show` print JSON with `--json`, for programs such as a board UI.
+`mei board`, `mei board show` and `mei board tags` print JSON with `--json`, for programs such as a board UI.
 
 ### Workers
 
@@ -381,7 +382,7 @@ The daemon is the one long-lived process: it holds the message queue, fires sche
 | `npm run listen` | print the result of each scheduled run as it finishes |
 | `npm run schedule -- <list\|run\|add\|remove\|enable\|disable>` | [manage schedules](#managing-schedules) |
 | `npm run background -- <add\|watch\|list\|cancel>` | [run a task or watch a script in the background](#background-tasks) |
-| `npm run board -- [show\|add\|comment\|tag\|untag\|move]` | [use the task board](#task-board) |
+| `npm run board -- [show\|tags\|add\|comment\|tag\|untag\|move]` | [use the task board](#task-board) |
 | `npm run worker -- <list\|show\|pause\|resume>` | [see and pause workers](#workers) |
 | `npm run config -- [get <key> \| set <key> <value>]` | [change settings](#configuration) |
 | `npm run update` | [replace home files with newer ones from the template](#home) |

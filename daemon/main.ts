@@ -247,6 +247,10 @@ await runCommand(async () => {
     },
     board: () => ({ columns: markCards(team, dispatcher.listColumns()) }),
     card: ({ id }) => ({ card: dispatcher.card(id) }),
+    tags: () => {
+      const tags = [...dispatcher.listCards().flatMap((card) => card.tags), ...team.workers.flatMap((worker) => worker.requiresTags)];
+      return { tags: [...new Set(tags)].sort() };
+    },
     addCard: ({ card }) => {
       const id = dispatcher.create(card, "user");
       return { id, nobodyCanTake: nobodyCanTake(team, dispatcher.card(id)) };
