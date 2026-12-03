@@ -1,9 +1,10 @@
 import { readFileSync, writeFileSync } from "node:fs";
-import { parse, stringify } from "smol-toml";
+import { parse } from "smol-toml";
 import { z } from "zod";
 import { parseConfig, scheduleTable } from "./config.ts";
 import type { Config, Schedule } from "./config.ts";
 import { configPath } from "./paths.ts";
+import { stringifyToml } from "./toml.ts";
 
 export const scheduleChange = z.discriminatedUnion("action", [
   z.strictObject({ action: z.enum(["remove", "enable", "disable"]), name: z.string() }),
@@ -71,7 +72,7 @@ export function changeSchedules(input: ScheduleChange): Config {
     const exists = before.schedules.some((schedule) => schedule.name === name);
     if (exists !== change.replace) throw new Error(exists ? `Schedule "${name}" already exists; use replace explicitly` : `No schedule is named "${name}"`);
     const kept = exists ? withScheduleRemoved(text, name) : text;
-    const edited = `${kept.trimEnd()}\n\n${stringify({ schedule: [change.settings] })}`;
+    const edited = `${kept.trimEnd()}\n\n${stringifyToml({ schedule: [change.settings] })}`;
     const after = parseConfig(edited, configPath);
     if (withoutSchedule(before, name) !== withoutSchedule(after, name)) throw new Error("Changing this schedule would affect other settings");
     writeFileSync(configPath, edited);

@@ -1,12 +1,13 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import { parse, stringify } from "smol-toml";
+import { parse } from "smol-toml";
 import { z } from "zod";
 import { attention, loadToml, missingOr, text } from "./board.ts";
 import type { BoardSettings } from "./board.ts";
 import type { CardSummary, ColumnListing } from "./dispatcher.ts";
 import { jobsDir, workersDir } from "./paths.ts";
+import { stringifyToml } from "./toml.ts";
 
 const model = text.min(1, { error: "must name a model as provider/id" });
 const columns = z.array(text, { error: "must be a list of column names" });
@@ -133,7 +134,7 @@ export function saveTeam(board: BoardSettings, input: TeamChange): Team {
   const dir = change.kind === "job" ? jobsDir : workersDir;
   const path = join(dir, `${change.name}.toml`);
   if (existsSync(path) !== change.replace) throw new Error(change.replace ? `No definition at ${path}` : `${path} already exists; use replace explicitly`);
-  const text = stringify(change.settings);
+  const text = stringifyToml(change.settings);
   const team = loadTeam(board, { path, text });
   mkdirSync(dir, { recursive: true });
   writeFileSync(path, text, { flag: change.replace ? "w" : "wx" });
