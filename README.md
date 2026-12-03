@@ -269,7 +269,7 @@ Ask mei for work, such as a change to code or a document, and the working agent 
 The columns are in `board.toml` in the home:
 
 ```toml
-attention = "ATTENTION"        # where a card goes when a worker's turn went wrong
+attention = "ATTENTION"        # where a card goes when a worker's turn went wrong; listen reports each one
 help_tag = "needs-user"        # the tag a worker puts on its card to ask you something; left out means needs-user
 max_runs_per_card = 20         # runs of any worker on one card before it goes to attention
 corrective_resumes = 1         # resumes after a run ends without a valid finish
@@ -352,7 +352,7 @@ Ask mei to add a job or a worker and it follows the `add-job` or `add-worker` sk
 
 ## Receiving results
 
-A program receives the result of each scheduled run and background task, and each question a worker asks you, as it finishes by subscribing to the daemon. `npm run listen` is such a subscriber: it prints every result as one JSON line, with the answer in `result`, or the reason in `error` when the run failed. When a background task starts, it also prints a line with `"status":"running"`, so a program can show what is running; the result of that task comes later on a line of its own.
+A program receives the result of each scheduled run and background task, each question a worker asks you, and each card sent to attention, as it finishes by subscribing to the daemon. `npm run listen` is such a subscriber: it prints every result as one JSON line, with the answer in `result`, or the reason in `error` when the run failed. When a background task starts, it also prints a line with `"status":"running"`, so a program can show what is running; the result of that task comes later on a line of its own. A card report has the card's `cardId`, `title`, `column` and `summary` in `payload`; other moves stay in the card's history.
 
 For example, to opt into desktop notifications from the shell:
 

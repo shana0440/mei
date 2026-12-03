@@ -3,7 +3,7 @@
 # moves_to; you can move a card to any column unless a worker holds it.
 # Run mei reload after editing; an invalid board is rejected and the old one kept.
 
-attention = "ATTENTION"        # mei puts cards here when a worker's turn went wrong
+attention = "ATTENTION"        # mei puts cards here when a worker's turn went wrong, and mei listen reports each one
 help_tag = "needs-user"        # a worker tags its card with this to ask the user; no worker takes it until it is removed
 max_runs_per_card = 20         # total runs across all workers and turns on a card
 corrective_resumes = 1         # chances to finish after a run ends without a valid finish
