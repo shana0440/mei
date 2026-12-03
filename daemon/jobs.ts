@@ -3,7 +3,7 @@ import { basename, join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { parse } from "smol-toml";
 import { z } from "zod";
-import { loadToml, missingOr, text } from "./board.ts";
+import { attention, loadToml, missingOr, text } from "./board.ts";
 import type { BoardSettings } from "./board.ts";
 import type { CardSummary, ColumnListing } from "./dispatcher.ts";
 import { jobsDir, workersDir } from "./paths.ts";
@@ -74,6 +74,7 @@ function columnProblems(board: BoardSettings, takesFrom: string[], path: string)
   return takesFrom.flatMap((name) => {
     const column = board.columns.find((candidate) => candidate.name === name);
     if (!column) return [`${path}: takes_from "${name}" is not a column`];
+    if (column === attention) return [`${path}: takes_from "${name}" is where cards wait for the user; no worker takes from it`];
     if (column.movesTo.length === 1) return [];
     const moves = column.movesTo.join(", ") || "no column";
     return [`${path}: takes_from "${name}" moves to ${moves}; a column workers take from must move to exactly one, where taking a card puts it`];
