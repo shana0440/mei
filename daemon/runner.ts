@@ -67,7 +67,7 @@ function runArgs(options: RunOptions, cwd: string): string[] {
     ...sessionArgs(options),
     ...(options.model ? ["--model", options.model] : []),
     ...(options.tools === false ? ["--no-tools"] : []),
-    ...(options.tools ? ["--tools", options.tools.join(",")] : []),
+    ...(options.tools ? ["--no-mcp", "--tools", options.tools.join(",")] : []),
     ...(options.contextFiles === false ? ["--no-context-files"] : []),
     ...(appendSystemPrompt ? ["--append-system-prompt", appendSystemPrompt] : []),
     "--",
