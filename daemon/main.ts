@@ -8,7 +8,7 @@ import { runCommand } from "./client.ts";
 import { loadConfig } from "./config.ts";
 import type { Config } from "./config.ts";
 import { openDb } from "./db.ts";
-import { canTake, listJobs, listWorker, loadTeam, markCards, nobodyCanTake, saveTeam, setPaused } from "./jobs.ts";
+import { canTake, listJobs, listWorker, listWorkerDefinitions, loadTeam, markCards, nobodyCanTake, saveTeam, setPaused } from "./jobs.ts";
 import type { Team } from "./jobs.ts";
 import {
   addEvent,
@@ -259,7 +259,7 @@ await runCommand(async () => {
       return {};
     },
     heldCard: ({ turnToken }) => dispatcher.heldCard(turnToken),
-    settings: () => ({ roles: config.roles, jobs: listJobs() }),
+    settings: () => ({ roles: config.roles, jobs: listJobs(), workers: listWorkerDefinitions() }),
     saveTeam: ({ change }) => {
       setTeam(saveTeam(board.settings, change));
       return {};

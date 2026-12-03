@@ -144,6 +144,10 @@ export function listJobs(): { name: string; settings: z.output<typeof jobFile> }
   return tomlFiles(jobsDir).map((path) => ({ name: nameOf(path), settings: loadToml(path, jobFile) }));
 }
 
+export function listWorkerDefinitions(): { name: string; settings: z.output<typeof workerFile> }[] {
+  return tomlFiles(workersDir).map((path) => ({ name: nameOf(path), settings: loadToml(path, workerFile) }));
+}
+
 export function setPaused(board: BoardSettings, name: string, paused: boolean): Team {
   if (!loadTeam(board).workers.some((worker) => worker.name === name)) throw new Error(`No worker is named "${name}"`);
   const path = join(workersDir, `${name}.toml`);

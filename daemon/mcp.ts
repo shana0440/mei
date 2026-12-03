@@ -51,7 +51,7 @@ if (turnToken !== undefined) {
   tool("schedules", "List schedules and their next firing times.", empty, () => request({ type: "schedules" }));
   tool("schedule", "Create, explicitly replace, enable, disable or remove a schedule. Prompt and script files must already exist. Validates before saving and applies immediately.", z.strictObject({ change: scheduleChange }), (args) => request({ type: "schedule", ...args }));
   tool("run_schedule", "Queue a scheduled job now. Agent work runs after this turn.", z.strictObject({ name }), (args) => request({ type: "job", ...args }));
-  tool("settings", "Read available roles and job definitions for explicit staffing or scheduling requests.", empty, () => request({ type: "settings" }));
+  tool("settings", "Read available roles and raw job and worker definitions for explicit staffing or scheduling requests. Worker definitions contain only their own settings, before job inheritance.", empty, () => request({ type: "settings" }));
   tool("save_team", "Create or explicitly replace a job or worker definition. Validates the whole team before saving and applies for the next card.", z.strictObject({ change: teamChange }), (args) => request({ type: "saveTeam", ...args }));
   tool("workers", "List workers for an explicit staffing request.", empty, () => request({ type: "workers" }));
   tool("worker", "Read a worker's held card and eligible cards.", z.strictObject({ name }), (args) => request({ type: "worker", ...args }));
