@@ -3,15 +3,27 @@ import type { ScheduledJob } from "./config.ts";
 import type { ScriptTask } from "./script.ts";
 
 export type Step = "command" | "script" | "agent" | "background" | "voice";
-export type EventType = "user.message" | "timer.fired" | "session.idle" | "dream" | "task.background" | "task.script" | "card.report";
 
 export type BackgroundTask = { origin?: string; text: string; say: boolean; role: string; folder: string };
 export type CardReport = { cardId: number; title: string; column: string; summary: string; waitsForUser: boolean; takenFrom: string; sessionId: string };
+export type IdleSession = { sessionId: string };
 
-export type InboxEvent = {
+type Payloads = {
+  "user.message": { text: string };
+  "timer.fired": ScheduledJob;
+  "session.idle": IdleSession;
+  dream: Record<string, never>;
+  "task.background": BackgroundTask;
+  "task.script": ScriptTask;
+  "card.report": CardReport;
+};
+
+export type EventType = keyof Payloads;
+
+type EventBody<T extends EventType = EventType> = { [K in T]: { type: K; payload: Payloads[K] } }[T];
+
+type EventRecord = {
   id: number;
-  type: EventType;
-  payload: unknown;
   status: "pending" | "running" | "done" | "failed";
   step: Step;
   handoff: string | null;
@@ -26,20 +38,21 @@ export type InboxEvent = {
   runAt: number | null;
 };
 
-type NewEvent = Pick<InboxEvent, "type" | "payload"> & { runAt?: number };
+export type EventOf<T extends EventType> = EventBody<T> & EventRecord;
+export type InboxEvent = EventOf<EventType>;
+type NewEvent = EventBody & { runAt?: number };
 export type StepOutput = { output: string; sessionId?: string; topic?: string };
 
-export function stepsOf({ type, payload }: Pick<InboxEvent, "type" | "payload">): Step[] {
+export function stepsOf({ type, payload }: EventBody): Step[] {
   if (type === "user.message") return ["agent", "voice"];
   if (type === "session.idle" || type === "dream") return ["agent"];
-  if (type === "task.background") return (payload as BackgroundTask).say ? ["voice"] : ["background", "voice"];
+  if (type === "task.background") return payload.say ? ["voice"] : ["background", "voice"];
   if (type === "task.script") return ["script", "agent", "voice"];
   if (type === "card.report") return ["agent", "voice"];
-  const job = payload as ScheduledJob;
   return [
-    ...("command" in job ? (["command"] as const) : []),
-    ...("prompt" in job ? (["agent"] as const) : []),
-    ...(job.notify ? (["voice"] as const) : []),
+    ...("command" in payload ? (["command"] as const) : []),
+    ...("prompt" in payload ? (["agent"] as const) : []),
+    ...(payload.notify ? (["voice"] as const) : []),
   ];
 }
 
@@ -54,11 +67,11 @@ const selectEvents = `
     created_at AS createdAt, started_at AS startedAt, finished_at AS finishedAt, run_at AS runAt
   FROM events`;
 
-function findEvents(db: DatabaseSync, where: string, ...params: (string | number)[]): InboxEvent[] {
+function findEvents<T extends EventType = EventType>(db: DatabaseSync, where: string, ...params: (string | number)[]): EventOf<T>[] {
   return db
     .prepare(`${selectEvents} ${where}`)
     .all(...params)
-    .map((row) => ({ ...row, payload: JSON.parse(row.payload as string) }) as InboxEvent);
+    .map((row) => ({ ...row, payload: JSON.parse(row.payload as string) }) as EventOf<T>);
 }
 
 export function addEvent(db: DatabaseSync, event: NewEvent, now: number): number {
@@ -103,16 +116,18 @@ export function earliestWaiting(db: DatabaseSync, now: number): number | undefin
   return row?.at === null || row?.at === undefined ? undefined : Number(row.at);
 }
 
-export function backgroundTasks(db: DatabaseSync): InboxEvent[] {
-  return findEvents(
+export type BackgroundEvent = EventOf<"task.background" | "task.script">;
+
+export function backgroundTasks(db: DatabaseSync): BackgroundEvent[] {
+  return findEvents<BackgroundEvent["type"]>(
     db,
     `WHERE type IN ('task.background', 'task.script') AND status IN ('pending', 'running')
      ORDER BY COALESCE(run_at, created_at), id`,
   );
 }
 
-export function takingOverScript(db: DatabaseSync, sessionId: string): InboxEvent | undefined {
-  return findEvents(
+export function takingOverScript(db: DatabaseSync, sessionId: string): EventOf<"task.script"> | undefined {
+  return findEvents<"task.script">(
     db,
     `WHERE type = 'task.script' AND status = 'running' AND step = 'agent'
        AND json_extract(payload, '$.sessionId') = ?`,
@@ -235,16 +250,16 @@ export function recentlySaid(db: DatabaseSync, limit: number, now: number): Said
     .map(({ type, payload, topic, result, finishedAt }) => {
       const minutesAgo = Math.round((now - (finishedAt ?? now)) / 60_000);
       if (type === "user.message") {
-        return { minutesAgo, topic: topic ?? "", message: cut((payload as { text: string }).text), reply: cut(result ?? "") };
+        return { minutesAgo, topic: topic ?? "", message: cut(payload.text), reply: cut(result ?? "") };
       }
       if (type === "task.background") {
-        return { minutesAgo, task: cut((payload as BackgroundTask).text), result: cut(result ?? "") };
+        return { minutesAgo, task: cut(payload.text), result: cut(result ?? "") };
       }
       if (type === "task.script") {
-        return { minutesAgo, script: cut((payload as ScriptTask).command), result: cut(result ?? "") };
+        return { minutesAgo, script: cut(payload.command), result: cut(result ?? "") };
       }
       if (type === "card.report") {
-        return { minutesAgo, card: (payload as CardReport).title, result: cut(result ?? "") };
+        return { minutesAgo, card: payload.title, result: cut(result ?? "") };
       }
       return { minutesAgo, schedule: topic ?? "", result: cut(result ?? "") };
     });

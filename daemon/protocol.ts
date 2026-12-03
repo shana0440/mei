@@ -1,6 +1,6 @@
 import type { CardDetails, CardEdit, CardRequest } from "./dispatcher.ts";
 import type { Schedule } from "./config.ts";
-import type { InboxEvent } from "./inbox.ts";
+import type { BackgroundEvent, InboxEvent } from "./inbox.ts";
 import type { MarkedColumn, WorkerDetails, WorkerListing } from "./jobs.ts";
 import type { ScheduleChange } from "./schedules.ts";
 import type { ConversationMessage, SummarizedSession } from "./sessions.ts";
@@ -27,7 +27,7 @@ export type Requests = {
     message: { command: string; folder: string; fromSession?: string };
     reply: { eventId: number };
   };
-  tasks: { message: {}; reply: { tasks: InboxEvent[]; timeoutMinutes: number } };
+  tasks: { message: {}; reply: { tasks: BackgroundEvent[]; timeoutMinutes: number } };
   cancel: { message: { eventId: number }; reply: {} };
   board: { message: {}; reply: { columns: MarkedColumn[] } };
   card: { message: { id: number }; reply: { card: CardDetails } };

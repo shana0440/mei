@@ -1,8 +1,7 @@
 import { parseArgs } from "node:util";
 import { request, runCommand } from "./client.ts";
-import type { BackgroundTask, InboxEvent } from "./inbox.ts";
+import type { BackgroundEvent, InboxEvent } from "./inbox.ts";
 import { elapsed, lastOutput, scriptFiles } from "./script.ts";
-import type { ScriptTask } from "./script.ts";
 
 const usage = `Usage:
   mei background add [--at <time>] [--say] "<prompt>"
@@ -38,9 +37,9 @@ function state({ id, status, step, runAt, startedAt }: InboxEvent, timeoutMinute
   return "queued";
 }
 
-function what({ type, payload }: InboxEvent): string {
-  if (type === "task.script") return `watch ${cut((payload as ScriptTask).command)}`;
-  const { text, say } = payload as BackgroundTask;
+function what(task: BackgroundEvent): string {
+  if (task.type === "task.script") return `watch ${cut(task.payload.command)}`;
+  const { text, say } = task.payload;
   return `${say ? "say " : ""}${cut(text.split("\n")[0])}`;
 }
 
