@@ -8,7 +8,7 @@ import type { CardContent, NewCard } from "./card.ts";
 import { stopLeftovers, Worker } from "./card-worker.ts";
 import type { Brief, Interruption, RunEnd } from "./card-worker.ts";
 import { inTransaction } from "./db.ts";
-import { canTake } from "./jobs.ts";
+import { canTake, matchesWork } from "./jobs.ts";
 import type { Team, WorkerSettings } from "./jobs.ts";
 import { logsDir } from "./paths.ts";
 
@@ -17,6 +17,9 @@ export type WorkerTurn = { worker: string; sessionId: string };
 export type CardDetails = CardContent & CardSummary & { turns: WorkerTurn[] };
 export type ColumnListing = Column & { cards: CardSummary[] };
 export type CardRequest = NewCard & { column?: string };
+export type Delegation =
+  | { action: "handle_directly"; reason: "no_matching_worker" | "workers_paused" }
+  | { action: "delegated"; id: number; workers: string[] };
 export type CardEdit =
   | { action: "comment"; id: number; text: string }
   | { action: "tag" | "untag"; id: number; tags: string[] }
@@ -74,6 +77,16 @@ export class Dispatcher {
   card(id: number): CardDetails {
     const turns = this.db.prepare("SELECT worker, session_id AS sessionId FROM claims WHERE card_id = ? ORDER BY id").all(id) as WorkerTurn[];
     return { ...Card.find(this.db, id).content(), ...this.summary(id), turns };
+  }
+
+  delegate(team: Team, card: CardRequest): Delegation {
+    const column = this.board.column(card.column ?? this.board.settings.columns[0].name).name;
+    const matching = team.workers.filter((worker) => matchesWork(worker, { column, tags: card.tags }));
+    const workers = matching.filter((worker) => !worker.paused).map((worker) => worker.name);
+    if (workers.length === 0) {
+      return { action: "handle_directly", reason: matching.length === 0 ? "no_matching_worker" : "workers_paused" };
+    }
+    return { action: "delegated", id: this.create(card, "user"), workers };
   }
 
   create({ column, ...fields }: CardRequest, actor: string): number {
