@@ -8,7 +8,7 @@ import { stopLeftovers, Worker } from "./card-worker.ts";
 import type { Brief, Interruption, RunEnd } from "./card-worker.ts";
 import { inTransaction } from "./db.ts";
 import { canTake } from "./jobs.ts";
-import type { Team } from "./jobs.ts";
+import type { Team, WorkerSettings } from "./jobs.ts";
 import { logsDir } from "./paths.ts";
 
 export type CardSummary = { id: number; title: string; column: string; tags: string[]; holder: string | null };
@@ -65,12 +65,14 @@ export class Dispatcher {
 
   create({ column, ...fields }: CardRequest, actor: string): number {
     const to = this.board.column(column ?? this.board.settings.columns[0].name).name;
-    return inTransaction(this.db, () => {
+    const id = inTransaction(this.db, () => {
       const card = Card.create(this.db, fields);
       this.board.put(card.id, to);
       card.record(actor, { type: "created", column: to, title: fields.title, description: fields.description, tags: card.tags });
       return card.id;
     });
+    this.dispatch();
+    return id;
   }
 
   edit(edit: CardEdit, token?: string): void {
@@ -92,6 +94,7 @@ export class Dispatcher {
         }
       }
     });
+    this.dispatch();
   }
 
   updateWorkers(team: Team): void {
@@ -107,16 +110,7 @@ export class Dispatcher {
       if (worker.running || holders.includes(name)) this.removed.add(name);
       else this.workers.delete(name);
     }
-  }
-
-  assign(name: string): Claim {
-    const worker = this.workers.get(name);
-    if (!worker || this.removed.has(name)) throw new Error(`No worker is named "${name}"`);
-    if (worker.running) throw new Error(`${name} is already running`);
-    if (worker.settings.paused) throw new Error(`${name} is paused; run mei worker resume ${name} first`);
-    const claim = this.claim(name, (card) => canTake(worker.settings, card));
-    this.supervise(worker, claim, (brief) => worker.work(brief, this.card(claim.cardId), this.board.settings.columns));
-    return claim;
+    this.dispatch();
   }
 
   recover(): void {
@@ -124,8 +118,24 @@ export class Dispatcher {
       if (this.workers.get(claim.worker)?.running || this.recovering.has(claim.worker)) continue;
       const recovery = this.resumeAfterRestart(claim)
         .catch(logStillHeld(claim))
-        .finally(() => this.recovering.delete(claim.worker));
+        .finally(() => {
+          this.recovering.delete(claim.worker);
+          this.dispatch();
+        });
       this.recovering.set(claim.worker, recovery);
+    }
+  }
+
+  private dispatch(): void {
+    const holders = new Set(this.activeClaims().map((claim) => claim.worker));
+    for (const [name, worker] of this.workers) {
+      if (worker.running || holders.has(name) || this.recovering.has(name) || this.removed.has(name)) continue;
+      try {
+        const claim = this.claim(worker.settings);
+        if (claim) this.supervise(worker, claim, (brief) => worker.work(brief, this.card(claim.cardId), this.board.settings.columns));
+      } catch (error) {
+        console.error(`Could not start ${name}: ${(error as Error).message}`);
+      }
     }
   }
 
@@ -149,7 +159,9 @@ export class Dispatcher {
   }
 
   private supervise(worker: Worker, claim: Claim, first: NextRun): void {
-    void this.superviseRuns(worker, claim, first).catch(logStillHeld(claim));
+    void this.superviseRuns(worker, claim, first)
+      .catch(logStillHeld(claim))
+      .finally(() => this.dispatch());
   }
 
   private async superviseRuns(worker: Worker, claim: Claim, first: NextRun): Promise<void> {
@@ -212,12 +224,11 @@ export class Dispatcher {
     this.supervise(worker, claim, (brief) => (rejected ? worker.finishNow(brief, rejected) : worker.continue(brief)));
   }
 
-  private claim(worker: string, canTake: (card: CardSummary) => boolean): Claim {
+  private claim(settings: WorkerSettings): Claim | undefined {
+    const worker = settings.name;
     return inTransaction(this.db, () => {
-      const held = this.db.prepare("SELECT card_id AS cardId FROM claims WHERE worker = ? AND released_at IS NULL").get(worker);
-      if (held) throw new Error(`${worker} already holds #${held.cardId}`);
-      const candidate = this.listCards().find(canTake);
-      if (!candidate) throw new Error(`${worker} has no card they can take`);
+      const candidate = this.listCards().find((card) => canTake(settings, card));
+      if (!candidate) return undefined;
       const { movesTo } = this.board.column(candidate.column);
       if (movesTo.length !== 1) throw new Error(`${candidate.column} must move to exactly one column to take a card`);
       const card = Card.find(this.db, candidate.id);

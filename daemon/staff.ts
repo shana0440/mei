@@ -8,7 +8,6 @@ const usage = `Usage:
   mei worker show <name> [--json]
   mei worker pause <name>
   mei worker resume <name>
-  mei worker run <name> [--json]
   mei worker stop <name> [--kill]
 
 Workers are the files in workers/ in mei's home, each doing a job from jobs/. Run mei reload after editing them.`;
@@ -47,11 +46,6 @@ await runCommand(async () => {
   }
   if (action === "show" && args.length === 1) {
     print((await request({ type: "worker", name: args[0] })).worker, printWorker);
-    return;
-  }
-  if (action === "run" && args.length === 1) {
-    const reply = await request({ type: "runWorker", name: args[0] });
-    print(reply, ({ cardId }) => console.log(`Started ${args[0]} on #${cardId}; mei board show ${cardId} shows the result when the turn ends`));
     return;
   }
   if (action === "stop" && args.length === 1) {

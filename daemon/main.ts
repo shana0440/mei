@@ -266,10 +266,6 @@ await runCommand(async () => {
       const all = dispatcher.listCards();
       return { worker: { ...listWorker(worker, all), canTake: all.filter((card) => canTake(worker, card)) } };
     },
-    runWorker: ({ name }) => {
-      const { cardId, sessionId } = dispatcher.assign(name);
-      return { cardId, sessionId };
-    },
     stopWorker: async ({ name, kill }) => ({ cardId: await dispatcher.stop(name, kill ? "kill" : "stop") }),
     pauseWorker: ({ name, paused }) => {
       setTeam(setPaused(board.settings, name, paused));
