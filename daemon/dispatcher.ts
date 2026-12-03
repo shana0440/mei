@@ -265,7 +265,7 @@ export class Dispatcher {
     this.dropIfRemoved(claim.worker);
     const card = this.card(claim.cardId);
     if (card.waitingForUser) this.news.ask(card);
-    else if (this.board.column(card.column).notify) this.news.report(card, `${claim.worker}: ${summary}`);
+    else if (card.column === this.board.settings.attention || this.board.column(card.column).notify) this.news.report(card, `${claim.worker}: ${summary}`);
     return true;
   }
 
