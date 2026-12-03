@@ -112,7 +112,7 @@ export class Dispatcher {
     if (worker.running) throw new Error(`${name} is already running`);
     if (worker.settings.paused) throw new Error(`${name} is paused; run mei worker resume ${name} first`);
     const claim = this.claim(name, (card) => canTake(worker.settings, card));
-    this.supervise(worker, claim, (brief) => worker.work(brief));
+    this.supervise(worker, claim, (brief) => worker.work(brief, this.card(claim.cardId), this.board.settings.columns));
     return claim;
   }
 
@@ -160,12 +160,9 @@ export class Dispatcher {
         break;
       }
       const runId = this.startRun(claim);
-      const { columns, waitingForUser } = this.board.settings;
       const { error, interruption } = await next({
         claim,
-        card: this.card(claim.cardId),
-        columns,
-        waitingForUser,
+        waitingForUser: this.board.settings.waitingForUser,
         logFile: join(logsDir, `worker-${runId}.jsonl`),
         timeoutMinutes: limits.runTimeoutMinutes,
       });

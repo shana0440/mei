@@ -9,7 +9,7 @@ import { run } from "./runner.ts";
 
 export type Interruption = "stop" | "kill";
 export type RunEnd = { error: string; interruption?: Interruption };
-export type Brief = { claim: Claim; card: CardDetails; columns: Column[]; waitingForUser: string; logFile: string; timeoutMinutes: number };
+export type Brief = { claim: Claim; waitingForUser: string; logFile: string; timeoutMinutes: number };
 
 type Run = { controller: AbortController; interruption?: Interruption; ended: Promise<RunEnd> };
 
@@ -29,8 +29,14 @@ export class Worker {
     return this.current !== undefined;
   }
 
-  work(brief: Brief): Promise<RunEnd> {
-    return this.start("Take this card through one turn.", brief);
+  work(brief: Brief, card: CardDetails, columns: Column[]): Promise<RunEnd> {
+    const allowed = columns.find((column) => column.name === card.column)?.movesTo ?? [];
+    return this.start([
+      "Take this card through one turn.",
+      `Card and history (JSON):\n${JSON.stringify(card, null, 2)}`,
+      `Board columns and descriptions (JSON):\n${JSON.stringify(columns, null, 2)}`,
+      `You may finish to: ${allowed.join(", ") || "no column; report the problem in a comment"}.`,
+    ].join("\n\n"), brief);
   }
 
   continue(brief: Brief): Promise<RunEnd> {
@@ -54,7 +60,7 @@ export class Worker {
         .catch((thrown: Error) => thrown.message)
         .then(async (error) => {
           const left = await stopLeftovers(brief.claim);
-          if (left.length > 0) console.error(`${this.settings.name}'s run on #${brief.card.id} left processes that would not exit: ${left.join(", ")}`);
+          if (left.length > 0) console.error(`${this.settings.name}'s run on #${brief.claim.cardId} left processes that would not exit: ${left.join(", ")}`);
           return { error, interruption: current.interruption };
         })
         .finally(() => (this.current = undefined)),
@@ -70,24 +76,19 @@ export class Worker {
     await this.current.ended;
   }
 
-  private async runAgent(prompt: string, { claim, card, columns, waitingForUser, logFile, timeoutMinutes }: Brief, signal: AbortSignal): Promise<string> {
+  private async runAgent(prompt: string, { claim, waitingForUser, logFile, timeoutMinutes }: Brief, signal: AbortSignal): Promise<string> {
     const { name, job, model, instructions } = this.settings;
-    const allowed = columns.find((column) => column.name === card.column)?.movesTo ?? [];
+    const { cardId } = claim;
     const { error } = await run({
-      prompt: [
-        prompt,
-        `Card and history (JSON):\n${JSON.stringify(card, null, 2)}`,
-        `Board columns and descriptions (JSON):\n${JSON.stringify(columns, null, 2)}`,
-        `You may finish to: ${allowed.join(", ") || "no column; report the problem in a comment"}.`,
-      ].join("\n\n"),
+      prompt,
       cwd: home,
       sessionId: claim.sessionId,
       sessionDir: workerSessionsDir,
       model,
       contextFiles: false,
-      appendSystemPrompt: `You are ${name}, doing the ${job} job on card #${card.id}.
-Comment anything the next person needs, such as a worktree path, with mei board comment ${card.id} "...".
-End your turn with mei board finish ${card.id} --to <column> --summary "...", even if you are blocked; the summary tells whoever comes next what you did and what remains. To ask the user something, comment the question and finish to ${waitingForUser}.
+      appendSystemPrompt: `You are ${name}, doing the ${job} job on card #${cardId}.
+Comment anything the next person needs, such as a worktree path, with mei board comment ${cardId} "...".
+End your turn with mei board finish ${cardId} --to <column> --summary "...", even if you are blocked; the summary tells whoever comes next what you did and what remains. To ask the user something, comment the question and finish to ${waitingForUser}.
 
 ${instructions}`,
       env: { MEI_HOME: home, [turnVariable]: claim.token },
