@@ -231,7 +231,6 @@ const agentWorkByType: Record<string, Work | undefined> = {
       sessionId,
       newTopic: title,
       prompt: `A worker on card #${cardId} "${title}" on the task board needs the user's answer, and the card waits until it has one. Run \`mei board show ${cardId}\` for the question and what led to it, then ask the user, with what they need to answer and the card's number. When they answer, put the answer on the card and remove its ${helpTag} tag as ${boardSkillPath} says.`,
-      instructions: "",
     });
   },
   "timer.fired": async (event, deps) => {
@@ -285,7 +284,7 @@ const agentWorkByType: Record<string, Work | undefined> = {
   },
 };
 
-type Resumption = { sessionId: string; newTopic: string; prompt: string; instructions: string };
+type Resumption = { sessionId: string; newTopic: string; prompt: string; instructions?: string };
 
 async function resumeSession(
   event: InboxEvent,
