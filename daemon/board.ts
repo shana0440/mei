@@ -53,7 +53,7 @@ export const attention: Column = {
   name: attentionName,
   description: "A worker needs the user, or its turn went wrong; the user decides what happens next.",
   movesTo: [],
-  notify: false,
+  notify: true,
 };
 
 export function loadToml<Schema extends z.ZodType>(path: string, schema: Schema): z.output<Schema> {

@@ -279,7 +279,7 @@ moves_to = ["DOING"]           # the columns a worker may move a card to from he
 notify = false                 # report through listen each card a worker finishes into this column; left out means false
 ```
 
-After your columns, `mei board` shows `ATTENTION`, mei's own column. A worker finishes its card there to ask you something, and mei puts a card there when a worker's turn went wrong. Its name and description are fixed in mei, so `board.toml` doesn't define it. A worker may always finish to it, and no job or worker takes cards from it. Every `moves_to` must name a column. Run `mei reload` after editing; an invalid board, or one that drops a column that still has cards, is reported and the old board stays in use.
+After your columns, `mei board` shows `ATTENTION`, mei's own column. A worker finishes its card there to ask you something, and mei puts a card there when a worker's turn went wrong. Its name and description are fixed in mei, so `board.toml` doesn't define it. It has `notify = true`, a worker may always finish to it, and no job or worker takes cards from it. Every `moves_to` must name a column. Run `mei reload` after editing; an invalid board, or one that drops a column that still has cards, is reported and the old board stays in use.
 
 ```sh
 mei board                                   # the columns and their cards

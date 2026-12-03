@@ -268,8 +268,7 @@ export class Dispatcher {
     });
     if (summary === undefined) return false;
     this.dropIfRemoved(claim.worker);
-    const card = this.card(claim.cardId);
-    if (card.column === attention.name || this.board.column(card.column).notify) this.report(card, `${claim.worker}: ${summary}`, takenFrom(card));
+    this.notify(claim.cardId, `${claim.worker}: ${summary}`);
     return true;
   }
 
@@ -284,8 +283,12 @@ export class Dispatcher {
       this.end(claim);
     });
     this.dropIfRemoved(claim.worker);
-    const card = this.card(claim.cardId);
-    this.report(card, summary, takenFrom(card));
+    this.notify(claim.cardId, summary);
+  }
+
+  private notify(cardId: number, summary: string): void {
+    const card = this.card(cardId);
+    if (this.board.column(card.column).notify) this.report(card, summary, takenFrom(card));
   }
 
   private dropIfRemoved(name: string): void {
