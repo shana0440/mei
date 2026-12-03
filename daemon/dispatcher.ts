@@ -130,11 +130,11 @@ export class Dispatcher {
     });
   }
 
-  heldCards(): Claim[] {
+  activeClaims(): Claim[] {
     return this.db.prepare(`${selectClaim} WHERE released_at IS NULL ORDER BY id`).all() as Claim[];
   }
 
-  remark(cardId: number, text: string): void {
+  commentAsMei(cardId: number, text: string): void {
     Card.find(this.db, cardId).comment("mei", text);
   }
 

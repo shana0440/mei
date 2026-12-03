@@ -145,7 +145,7 @@ export function startTurns(dispatcher: Dispatcher, board: Board, currentTeam: ()
     const left = await stopLeftovers(claim.token);
     if (left.length > 0) {
       const problem = `mei restarted while ${claim.worker} was working on this card and could not stop the old run (process ${left.join(", ")}). The card stays held; stop those processes, then run mei reload to resume ${claim.worker}.`;
-      dispatcher.remark(claim.cardId, problem);
+      dispatcher.commentAsMei(claim.cardId, problem);
       console.error(`#${claim.cardId}: ${problem}`);
       return undefined;
     }
@@ -167,7 +167,7 @@ export function startTurns(dispatcher: Dispatcher, board: Board, currentTeam: ()
       return { cardId: claim.cardId, sessionId: claim.sessionId };
     },
     recover(): void {
-      for (const claim of dispatcher.heldCards().filter(({ worker }) => !running.has(worker))) {
+      for (const claim of dispatcher.activeClaims().filter(({ worker }) => !running.has(worker))) {
         const turn = hold(claim);
         void workerToContinue(claim)
           .catch((error) => console.error(`Worker ${claim.worker} on #${claim.cardId}: ${(error as Error).message}; the card stays held`))
@@ -177,7 +177,7 @@ export function startTurns(dispatcher: Dispatcher, board: Board, currentTeam: ()
     async stop(name: string, kill: boolean): Promise<{ cardId: number }> {
       const turn = running.get(name);
       if (!turn) {
-        const held = dispatcher.heldCards().find((claim) => claim.worker === name);
+        const held = dispatcher.activeClaims().find((claim) => claim.worker === name);
         if (held) throw new Error(`${name} holds #${held.cardId} but is not running; mei board show ${held.cardId} says why, and mei reload tries to continue them`);
         if (!currentTeam().workers.some((worker) => worker.name === name)) throw new Error(`No worker is named "${name}"`);
         throw new Error(`${name} is not working on a card`);
