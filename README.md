@@ -264,7 +264,11 @@ A watched script outlives the daemon: under the systemd service it runs in a sco
 
 The task board holds work as cards. A card has a title, a description, tags, comments, a column and a history of every change made to it. Tags are the only grouping: `project/mei` is just a tag.
 
-Ask mei for work, such as a change to code or a document, and the working agent puts it on the board as a card, following the `board` skill in the home. The card holds what the agent knows you need: your preferences, constraints and lessons from earlier tasks. It answers with the card's number right away and leaves the work to the [workers](#workers), so you can keep talking about something else. When no worker can take the card, it does the work itself or tells you. An existing home gets the skill from `mei update`.
+For project work, mei follows the `board` skill and reads the actual [workers](#workers), including their effective instructions, tags, columns and availability. It delegates only when a worker genuinely fits; otherwise it handles the task itself when possible, or explains what it needs to continue. Ordinary questions stay conversational; routine bookkeeping and mei configuration are handled directly with the relevant skills. An existing home gets the skill from `mei update`.
+
+The assistant's MCP `add_card` returns either `action: "delegated"` with a card number and matching worker names, or `action: "handle_directly"` with `reason: "no_matching_worker"` or `"workers_paused"`. The latter creates no card. A suitable unpaused worker already holding a card still accepts queued work. The card includes your preferences, constraints and relevant lessons, and mei tells you its number before returning to conversation.
+
+The code checks effective required tags and columns, not the meaning of a task. Semantic fit remains the assistant's responsibility: `coding` describes actual code work, never an eligibility workaround. A worker with broad or misleading instructions/tags can still be a poor semantic match. The assistant reads those instructions before delegation; the tool cannot detect invented tags. Explicit `mei board add` remains an unconditional bookkeeping operation and reports `nobodyCanTake` rather than applying the assistant's fallback.
 
 The columns are in `board.toml` in the home:
 
@@ -355,7 +359,7 @@ While a worker's agent runs, its process id is in `state/workers/<name>.pid`; th
 
 Ask mei to add a job or a worker and it follows the `add-job` or `add-worker` skill in the home: it asks you for what it needs, uses `save_team` to validate, save and apply the definition, then shows which cards the worker could take. An existing home gets these skills from `mei update`.
 
-`mei board` marks a card that no worker can take when it sits in a column some job or worker takes from. That means it is missing a tag, or every worker who could take it is paused. `mei board add` says so too when no worker can take the card it added. `mei worker list` and `show` print JSON with `--json`, and so does `mei board`, with `nobodyCanTake` on each card.
+`mei board` marks a card that no worker can take when it sits in a column some job or worker takes from. That means no configured worker matches its tags and column, or every matching worker is paused. A busy unpaused worker still counts as eligible; this marker is not a semantic classification of the task. `mei board add` says so too when no worker can take the card it added. `mei worker list` and `show` print JSON with `--json`, and so does `mei board`, with `nobodyCanTake` on each card.
 
 ### Retro
 

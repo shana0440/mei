@@ -37,7 +37,7 @@ if (turnToken !== undefined) {
   });
 } else {
   const fromSession = process.env.MEI_SESSION_ID ?? process.env.PI_SESSION_ID;
-  tool("board", "Read board columns, descriptions and cards. Creating cards does not require knowing the workers.", empty, () => request({ type: "board" }));
+  tool("board", "Read board columns, descriptions and cards. Consult workers before delegating new work.", empty, () => request({ type: "board" }));
   tool("card", "Read a card, including comments, history and linked sessions for a retrospective.", z.strictObject({ id }), (args) => request({ type: "card", ...args }));
   tool("tags", "List tags in use.", empty, () => request({ type: "tags" }));
   tool("add_card", "Delegate work matching the workers' capabilities using truthful tags. Returns action=delegated with a card id (busy workers queue it), or action=handle_directly with a reason and no card created. On handle_directly, do the work yourself when possible; do not retry with invented tags or request staffing.", z.strictObject({ title: text, description: text, tags: z.array(text).default([]), column: text.optional() }), (card) => request({ type: "delegateCard", card: { ...card, sessionId: fromSession } }));
@@ -53,7 +53,7 @@ if (turnToken !== undefined) {
   tool("run_schedule", "Queue a scheduled job now. Agent work runs after this turn.", z.strictObject({ name }), (args) => request({ type: "job", ...args }));
   tool("settings", "Read available roles and raw job and worker definitions for explicit staffing or scheduling requests. Worker definitions contain only their own settings, before job inheritance.", empty, () => request({ type: "settings" }));
   tool("save_team", "Create or explicitly replace a job or worker definition. Validates the whole team before saving and applies for the next card.", z.strictObject({ change: teamChange }), (args) => request({ type: "saveTeam", ...args }));
-  tool("workers", "List workers for an explicit staffing request.", empty, () => request({ type: "workers" }));
+  tool("workers", "Read actual worker capabilities before delegating: effective job instructions, required tags, columns, paused state and held cards. A held card means busy, not unsuitable.", empty, () => request({ type: "workers" }));
   tool("worker", "Read a worker's held card and eligible cards.", z.strictObject({ name }), (args) => request({ type: "worker", ...args }));
   tool("pause_worker", "Pause or resume taking new cards; does not interrupt held work.", z.strictObject({ name, paused: z.boolean() }), (args) => request({ type: "pauseWorker", ...args }));
   tool("stop_worker", "Interrupt a worker; kill skips the graceful handoff and sends its card to attention.", z.strictObject({ name, kill: z.boolean().default(false) }), (args) => request({ type: "stopWorker", ...args }));
