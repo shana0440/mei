@@ -8,7 +8,7 @@ import { runCommand } from "./client.ts";
 import { loadConfig } from "./config.ts";
 import type { Config } from "./config.ts";
 import { openDb } from "./db.ts";
-import { canTake, listWorker, loadTeam, markCards, setPaused } from "./jobs.ts";
+import { canTake, listWorker, loadTeam, markCards, nobodyCanTake, setPaused } from "./jobs.ts";
 import type { Team } from "./jobs.ts";
 import {
   addEvent,
@@ -247,7 +247,10 @@ await runCommand(async () => {
     },
     board: () => ({ columns: markCards(team, dispatcher.listColumns()) }),
     card: ({ id }) => ({ card: dispatcher.card(id) }),
-    addCard: ({ card }) => ({ id: dispatcher.create(card, "user") }),
+    addCard: ({ card }) => {
+      const id = dispatcher.create(card, "user");
+      return { id, nobodyCanTake: nobodyCanTake(team, dispatcher.card(id)) };
+    },
     editCard: ({ edit, turnToken }) => {
       dispatcher.edit(edit, turnToken);
       return {};

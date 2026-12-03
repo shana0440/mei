@@ -95,11 +95,11 @@ await runCommand(async () => {
     return;
   }
   if (action === "add" && args.length === 1) {
-    const { id } = await request({
+    const { id, nobodyCanTake } = await request({
       type: "addCard",
       card: { title: args[0], description: values.description, tags: values.tag, column: values.column },
     });
-    console.log(`Added #${id}`);
+    console.log(nobodyCanTake ? `Added #${id}, but no worker can take it` : `Added #${id}`);
     return;
   }
   if (action === "comment" && args.length === 2) {

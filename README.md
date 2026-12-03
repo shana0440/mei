@@ -342,7 +342,7 @@ While a worker's agent runs, its process id is in `state/workers/<name>.pid`; th
 
 Ask mei to add a job or a worker and it follows the `add-job` or `add-worker` skill in the home: it asks you for what it needs, writes the file, reloads and shows which cards the worker could take. An existing home gets these skills from `mei update`.
 
-`mei board` marks a card that no worker can take when it sits in a column some job or worker takes from. That means it is missing a tag, or every worker who could take it is paused. `mei worker list` and `show` print JSON with `--json`, and so does `mei board`, with `nobodyCanTake` on each card.
+`mei board` marks a card that no worker can take when it sits in a column some job or worker takes from. That means it is missing a tag, or every worker who could take it is paused. `mei board add` says so too when no worker can take the card it added. `mei worker list` and `show` print JSON with `--json`, and so does `mei board`, with `nobodyCanTake` on each card.
 
 ## Receiving results
 
