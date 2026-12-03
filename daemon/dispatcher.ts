@@ -14,6 +14,8 @@ import { logsDir } from "./paths.ts";
 
 export type CardSummary = { id: number; title: string; column: string; tags: string[]; holder: string | null };
 export type CardDetails = CardContent & CardSummary;
+export type Turn = { worker: string; sessionId: string };
+export type CardWithTurns = CardDetails & { turns: Turn[] };
 export type ColumnListing = Column & { cards: CardSummary[] };
 export type CardRequest = NewCard & { column?: string };
 export type CardEdit =
@@ -72,6 +74,25 @@ export class Dispatcher {
 
   card(id: number): CardDetails {
     return { ...Card.find(this.db, id).content(), ...this.summary(id) };
+  }
+
+  withSubCards(id: number): CardWithTurns[] {
+    const found: CardWithTurns[] = [];
+    for (const queue = [id]; queue.length > 0; ) {
+      const cardId = queue.shift() as number;
+      const turns = this.db.prepare("SELECT worker, session_id AS sessionId FROM claims WHERE card_id = ? ORDER BY id").all(cardId) as Turn[];
+      found.push({ ...this.card(cardId), turns });
+      for (const { sessionId } of turns) {
+        queue.push(...this.db.prepare("SELECT id FROM cards WHERE session_id = ? ORDER BY id").all(sessionId).map(({ id }) => Number(id)));
+      }
+    }
+    return found;
+  }
+
+  turnOf(sessionId: string): (Turn & { cardId: number }) | undefined {
+    return this.db.prepare("SELECT worker, session_id AS sessionId, card_id AS cardId FROM claims WHERE session_id = ?").get(sessionId) as
+      | (Turn & { cardId: number })
+      | undefined;
   }
 
   create({ column, ...fields }: CardRequest, actor: string): number {

@@ -1,6 +1,7 @@
 import type { CardDetails, CardEdit, CardRequest } from "./dispatcher.ts";
 import type { Schedule } from "./config.ts";
 import type { InboxEvent } from "./inbox.ts";
+import type { Retro } from "./retro.ts";
 import type { MarkedColumn, WorkerDetails, WorkerListing } from "./jobs.ts";
 import type { ScheduleChange } from "./schedules.ts";
 import type { ConversationMessage, SummarizedSession } from "./sessions.ts";
@@ -35,6 +36,7 @@ export type Requests = {
   addCard: { message: { card: CardRequest }; reply: { id: number; nobodyCanTake: boolean } };
   editCard: { message: { edit: CardEdit; turnToken?: string }; reply: {} };
   finishCard: { message: { id: number; to: string; summary: string; turnToken: string }; reply: {} };
+  retro: { message: { id: number }; reply: { retro: Retro } };
   workers: { message: {}; reply: { workers: WorkerListing[] } };
   worker: { message: { name: string }; reply: { worker: WorkerDetails } };
   pauseWorker: { message: { name: string; paused: boolean }; reply: {} };

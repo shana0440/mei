@@ -3,6 +3,7 @@ import { request, runCommand } from "./client.ts";
 import type { CardChange } from "./card.ts";
 import type { CardDetails } from "./dispatcher.ts";
 import type { MarkedCard, MarkedColumn } from "./jobs.ts";
+import type { Lesson, Retro } from "./retro.ts";
 
 const usage = `Usage:
   mei board [--json]
@@ -14,8 +15,10 @@ const usage = `Usage:
   mei board untag <card> <tag>...
   mei board move <card> <column>
   mei board finish <card> --to <column> --summary "..."
+  mei board retro <card>
 
-A card is its number, like 12 or #12. A new card goes to the first column unless --column names another.`;
+A card is its number, like 12 or #12. A new card goes to the first column unless --column names another.
+retro reads what happened to a card and the sub-cards its workers added, and proposes lessons for the next cards.`;
 
 function cardId(text: string | undefined): number {
   const id = Number(text?.replace(/^#/, ""));
@@ -62,6 +65,16 @@ function printCard(card: CardDetails): void {
   for (const { at, author, text } of card.comments) console.log(`${new Date(at).toLocaleString()}  ${author}\n${text.replace(/^/gm, "    ")}`);
   console.log("\nHistory:");
   for (const { at, actor, change } of card.history) console.log(`${new Date(at).toLocaleString()}  ${actor}  ${changed(change)}`);
+}
+
+function describeLesson({ cause, title, lesson, evidence, notebook }: Lesson): string {
+  return `${title}  (${cause}, for notebooks/${notebook}.md)\n${lesson.replace(/^/gm, "    ")}\n    Because: ${evidence}`;
+}
+
+function printRetro({ account, lessons }: Retro): void {
+  console.log(account);
+  console.log(lessons.length === 0 ? "\nNo lessons to propose." : "\nProposed lessons:");
+  for (const proposed of lessons) console.log(`\n${describeLesson(proposed)}`);
 }
 
 await runCommand(async () => {
@@ -126,6 +139,13 @@ await runCommand(async () => {
     const id = cardId(args[0]);
     await request({ type: "editCard", edit: { action, id, column: args[1] }, turnToken });
     console.log(`Moved #${id} to ${args[1]}`);
+    return;
+  }
+  if (action === "retro" && args.length === 1) {
+    const id = cardId(args[0]);
+    console.error(`Holding a retro on #${id}; this reads every worker session and can take a few minutes`);
+    const { retro } = await request({ type: "retro", id });
+    print(retro, printRetro);
     return;
   }
   throw new Error(usage);

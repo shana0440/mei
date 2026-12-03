@@ -23,6 +23,7 @@ import {
 } from "./inbox.ts";
 import type { BackgroundTask, CardReport, InboxEvent } from "./inbox.ts";
 import { boardPath, chatSessionsDir, configPath, dbPath, home, logsDir, memoryDir, notebooksDir, socketPath } from "./paths.ts";
+import { holdRetro } from "./retro.ts";
 import { run } from "./runner.ts";
 import { maxScriptAttempts } from "./script.ts";
 import type { ScriptTask } from "./script.ts";
@@ -274,6 +275,11 @@ await runCommand(async () => {
     finishCard: ({ id, to, summary, turnToken }) => {
       dispatcher.recordHandoff(id, turnToken, to, summary);
       return {};
+    },
+    retro: async ({ id }, _send, closed) => {
+      const stopped = new AbortController();
+      void closed.then(() => stopped.abort());
+      return { retro: await holdRetro({ db, config, dispatcher }, id, stopped.signal) };
     },
     workers: () => {
       const all = dispatcher.listCards();
