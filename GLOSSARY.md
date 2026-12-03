@@ -25,8 +25,11 @@ The **Columns** and which **Task** sits in each, with the moves between **Column
 The part of mei that puts **Tasks** on the **Board**, moves them, gives a **Worker** a **Claim** on one and applies its **Release**. **Workers** never touch the **Board** directly.
 
 **Task**:
-A piece of work represented by one card on the **Board**, with context, a current **Column**, **Tags** and a history of contributions.
+A piece of work represented by one card on the **Board**, with context, a current **Column**, **Tags**, **Comments** and a history of its changes.
 _Avoid_: Assignment (as a separate unit of work)
+
+**Comment**:
+Information a **Worker** or the user leaves on a **Task** for whoever takes it next, such as a question, an answer or a worktree's path. Comments are kept apart from the **Task**'s history, which records what happened to it.
 
 **Column**:
 A user-defined stage in a **Task**'s workflow.

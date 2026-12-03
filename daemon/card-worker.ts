@@ -33,7 +33,7 @@ export class Worker {
     const allowed = columns.find((column) => column.name === card.column)?.movesTo ?? [];
     return this.start([
       "Take this card through one turn.",
-      `Card and history (JSON):\n${JSON.stringify(card, null, 2)}`,
+      `Card with its comments and history (JSON):\n${JSON.stringify(card, null, 2)}`,
       `Board columns and descriptions (JSON):\n${JSON.stringify(columns, null, 2)}`,
       `You may finish to: ${allowed.join(", ") || "no column; report the problem in a comment"}.`,
     ].join("\n\n"), brief);

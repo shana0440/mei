@@ -39,8 +39,6 @@ function changed(change: CardChange): string {
   switch (change.type) {
     case "created":
       return `created in ${change.column}${change.tags.length ? ` with tags ${change.tags.join(", ")}` : ""}`;
-    case "commented":
-      return `commented:\n${change.text.replace(/^/gm, "    ")}`;
     case "tagged":
       return `added tags ${change.tags.join(", ")}`;
     case "untagged":
@@ -59,6 +57,9 @@ function printCard(card: CardDetails): void {
   const facts = [`column ${card.column}`, card.tags.length ? `tags ${card.tags.join(", ")}` : "", card.holder ? `held by ${card.holder}` : ""];
   console.log(facts.filter(Boolean).join("  ·  "));
   if (card.description) console.log(`\n${card.description}`);
+  console.log("\nComments:");
+  if (card.comments.length === 0) console.log("none");
+  for (const { at, author, text } of card.comments) console.log(`${new Date(at).toLocaleString()}  ${author}\n${text.replace(/^/gm, "    ")}`);
   console.log("\nHistory:");
   for (const { at, actor, change } of card.history) console.log(`${new Date(at).toLocaleString()}  ${actor}  ${changed(change)}`);
 }

@@ -2,13 +2,13 @@ import type { DatabaseSync } from "node:sqlite";
 
 export type CardChange =
   | { type: "created"; column: string; title: string; description: string; tags: string[] }
-  | { type: "commented"; text: string }
   | { type: "tagged" | "untagged"; tags: string[] }
   | { type: "moved"; from: string; to: string }
   | { type: "claimed" }
   | { type: "finished"; from: string; to: string; summary: string };
 
 export type HistoryEntry = { at: number; actor: string; change: CardChange };
+export type Comment = { at: number; author: string; text: string };
 export type NewCard = { title: string; description: string; tags: string[]; sessionId?: string };
 export type CardContent = {
   id: number;
@@ -17,6 +17,7 @@ export type CardContent = {
   tags: string[];
   sessionId: string | null;
   createdAt: number;
+  comments: Comment[];
   history: HistoryEntry[];
 };
 
@@ -56,11 +57,12 @@ export class Card {
     ).get(this.id) as { title: string; description: string; sessionId: string | null; createdAt: number };
     const history = this.db.prepare("SELECT at, actor, change FROM card_history WHERE card_id = ? ORDER BY id").all(this.id)
       .map(({ at, actor, change }) => ({ at, actor, change: JSON.parse(String(change)) }) as HistoryEntry);
-    return { id: this.id, title, description, tags: this.tags, sessionId, createdAt, history };
+    const comments = this.db.prepare("SELECT at, author, text FROM card_comments WHERE card_id = ? ORDER BY id").all(this.id) as Comment[];
+    return { id: this.id, title, description, tags: this.tags, sessionId, createdAt, comments, history };
   }
 
-  comment(actor: string, text: string): void {
-    this.record(actor, { type: "commented", text });
+  comment(author: string, text: string): void {
+    this.db.prepare("INSERT INTO card_comments (card_id, at, author, text) VALUES (?, ?, ?, ?)").run(this.id, Date.now(), author, text);
   }
 
   tag(actor: string, tags: string[]): void {
