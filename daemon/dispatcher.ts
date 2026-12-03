@@ -11,7 +11,7 @@ import { canTake } from "./jobs.ts";
 import type { Team, WorkerSettings } from "./jobs.ts";
 import { logsDir } from "./paths.ts";
 
-export type CardSummary = { id: number; title: string; column: string; tags: string[]; holder: string | null };
+export type CardSummary = { id: number; title: string; column: string; tags: string[]; holder: string | null; waitingForUser: boolean };
 export type CardDetails = CardContent & CardSummary;
 export type ColumnListing = Column & { cards: CardSummary[] };
 export type CardRequest = NewCard & { column?: string };
@@ -177,6 +177,7 @@ export class Dispatcher {
       const runId = this.startRun(claim);
       const { error, interruption } = await next({
         claim,
+        helpTag: limits.helpTag,
         logFile: join(logsDir, `worker-${runId}.jsonl`),
         timeoutMinutes: limits.runTimeoutMinutes,
       });
@@ -316,7 +317,9 @@ export class Dispatcher {
 
   private summary(cardId: number): CardSummary {
     const card = Card.find(this.db, cardId);
-    return { id: card.id, title: card.title, column: this.board.columnOf(card.id), tags: card.tags, holder: this.holderOf(card.id) };
+    const { tags } = card;
+    const waitingForUser = tags.includes(this.board.settings.helpTag);
+    return { id: card.id, title: card.title, column: this.board.columnOf(card.id), tags, holder: this.holderOf(card.id), waitingForUser };
   }
 
   private end(claim: Claim): void {
