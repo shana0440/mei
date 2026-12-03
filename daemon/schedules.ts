@@ -4,7 +4,7 @@ import { z } from "zod";
 import { parseConfig, scheduleTable } from "./config.ts";
 import type { Config, Schedule } from "./config.ts";
 import { configPath } from "./paths.ts";
-import { stringifyToml } from "./toml.ts";
+import { startsOutsideValue, stringifyToml } from "./toml.ts";
 
 export const scheduleChange = z.discriminatedUnion("action", [
   z.strictObject({ action: z.enum(["remove", "enable", "disable"]), name: z.string() }),
@@ -18,14 +18,15 @@ export const keyLine = /^\s*[\w-]+\s*=/;
 type Block = { start: number; end: number };
 
 function scheduleBlock(lines: string[], name: string): Block {
-  const headers = lines.flatMap((line, index) => (tableHeader.test(line) ? [index] : []));
+  const outside = startsOutsideValue(lines);
+  const headers = lines.flatMap((line, index) => (outside[index] && tableHeader.test(line) ? [index] : []));
   for (const [position, start] of headers.entries()) {
     if (!/^\[\[schedule\]\]/.test(lines[start])) continue;
     const segment = lines.slice(start, headers[position + 1] ?? lines.length);
     const { schedule } = parse(segment.join("\n")) as { schedule: { name?: unknown }[] };
     if (schedule[0].name !== name) continue;
-    const lastKey = segment.findLastIndex((line) => keyLine.test(line));
-    return { start, end: start + lastKey + 1 };
+    const lastValueLine = segment.findLastIndex((line, offset) => !outside[start + offset] || keyLine.test(line));
+    return { start, end: start + lastValueLine + 1 };
   }
   throw new Error(`config.toml has no [[schedule]] block named "${name}"; edit it by hand`);
 }
@@ -41,7 +42,8 @@ function withScheduleRemoved(text: string, name: string): string {
 function withScheduleEnabled(text: string, name: string, enabled: boolean): string {
   const lines = text.split("\n");
   const { start, end } = scheduleBlock(lines, name);
-  const block = lines.slice(start, end).filter((line) => !/^\s*enabled\s*=/.test(line));
+  const outside = startsOutsideValue(lines);
+  const block = lines.slice(start, end).filter((line, offset) => !outside[start + offset] || !/^\s*enabled\s*=/.test(line));
   if (!enabled) block.push("enabled = false");
   lines.splice(start, end - start, ...block);
   return lines.join("\n");
