@@ -1,9 +1,11 @@
 ---
 name: background
-description: Hand a task to a background run that reports back when done, now or at a set time, have a reminder said at a set time, or have mei watch a long script. Use when a task will take more than a few minutes, the user wants something done or said later, or a script you start will run longer than a few minutes.
+description: Run a task when the user explicitly requests an independent background run or work or a reminder at a later time; watch scripts that run longer than a few minutes. Immediate project work follows board routing regardless of duration.
 ---
 
 # Background
+
+For immediate project work, follow the board skill first: delegate to a suitable worker or do the fallback in this conversation, regardless of duration. Background runs are for an explicit request for an independent run or later work. Use watch below for long scripts within direct work.
 
 A background task runs once, as a new session in this session's role and folder. Its result becomes an assistant reply in the originating conversation. Use mei's MCP tools; they carry this run's session and folder automatically.
 

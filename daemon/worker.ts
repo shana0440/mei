@@ -60,7 +60,7 @@ const watchHint = `Never leave a process running when your turn ends. Use the wa
 
 const backgroundHint = `## Background tasks
 
-When a task will take more than a few minutes, or the user wants something done or said at a later time, follow ${backgroundSkillPath} to hand it to a background task, then tell the user you will report back.
+For immediate project work, Task board routing takes precedence regardless of duration: delegate to a suitable worker or handle the fallback in this conversation. Duration alone is not a reason to delegate again. When the user explicitly requests an independent background run or something done or said later, follow ${backgroundSkillPath}, then tell the user you will report back.
 
 ${watchHint}`;
 
