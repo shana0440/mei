@@ -264,10 +264,13 @@ A watched script outlives the daemon: under the systemd service it runs in a sco
 
 The task board holds work as cards. A card has a title, a description, tags, comments, a column and a history of every change made to it. Tags are the only grouping: `project/mei` is just a tag.
 
+Ask mei for work, such as a change to code or a document, and the working agent puts it on the board as a card, following the `board` skill in the home. The card holds what the agent knows you need: your preferences, constraints and lessons from earlier tasks. It answers with the card's number right away and leaves the work to the [workers](#workers), so you can keep talking about something else. When no worker can take the card, it does the work itself or tells you. An existing home gets the skill from `mei update`.
+
 The columns are in `board.toml` in the home:
 
 ```toml
 attention = "ATTENTION"        # where a card goes when a worker's turn went wrong
+help_tag = "needs-user"        # the tag a worker puts on its card to ask you something; left out means needs-user
 max_runs_per_card = 20         # runs of any worker on one card before it goes to attention
 corrective_resumes = 1         # resumes after a run ends without a valid finish
 run_timeout_minutes = 120      # stop one worker run after this long
@@ -282,6 +285,7 @@ moves_to = ["DOING"]           # the columns a worker may move a card to from he
 ```sh
 mei board                                   # the columns and their cards
 mei board show 12                           # one card, with its comments and history
+mei board tags                              # the tags to give a card: those on cards and those workers look for
 mei board add "Fix login" --description "..." --tag project/mei --tag bug   # to the first column, or --column <name>
 mei board comment 12 "Seen with plus signs in the address"
 mei board tag 12 ready-for-agent            # untag removes tags
@@ -290,7 +294,7 @@ mei board move 12 DONE
 
 You can move a card to any column, except a card a worker holds. A worker holds one card at a time, a card has one holder at a time, and the worker releases it by finishing it into a column its column `moves_to`, with a summary for whoever comes next. Every change, with who made it and when, is in `mei board show`.
 
-`mei board` and `mei board show` print JSON with `--json`, for programs such as a board UI.
+`mei board`, `mei board show` and `mei board tags` print JSON with `--json`, for programs such as a board UI.
 
 ### Workers
 
@@ -336,17 +340,19 @@ mei board finish 12 --to REVIEW --summary "What was done and what remains"
 
 Only a running worker can finish its own card. A column the card can't move to is rejected with the columns it can. When the run ends, mei applies the finish and releases the card. A run without a valid finish is resumed in the same session up to `corrective_resumes` times, then the card goes to attention with a comment saying why. `run_timeout_minutes` stops a run and the same check applies. Runs of every worker on a card count toward `max_runs_per_card`.
 
+A worker that needs your answer comments the question, tags the card with the board's `help_tag` and finishes it to the column the work continues from. No worker takes a card with that tag, and `mei board` marks it as waiting for you. mei resumes the conversation that added the card, or starts one for a card added from a terminal, and that agent asks you the question through [`listen`](#receiving-results). Answer in chat, and the agent comments your answer on the card and removes the tag, following the `board` skill; `mei board comment` and `mei board untag` do the same by hand. The next worker who can take the card then starts on it with your answer in its comments.
+
 `mei worker stop` interrupts the worker's run and waits for it to exit. If the worker had already finished the card, the finish is applied; otherwise the same session is resumed once, told to comment what it did and finish the card. If that run doesn't finish it either, the card goes to attention. The resume counts toward `max_runs_per_card`. With `--kill`, the worker is not resumed and the card goes to attention, even if the worker had finished it.
 
 While a worker's agent runs, its process id is in `state/workers/<name>.pid`; the file is removed once the run and every process it started have exited. A turn outlives a restart of the daemon. When mei starts and finds a pid file for a worker that holds a card, it stops what is left of that run, every process started with that turn, and makes sure they have exited. If the worker had already finished the card, mei applies the finish; otherwise it resumes the same session to continue the card, and that run counts toward `max_runs_per_card` like any other. If a process won't exit, the card stays held and mei comments which processes are left; stop them and run `mei reload` to try again.
 
 Ask mei to add a job or a worker and it follows the `add-job` or `add-worker` skill in the home: it asks you for what it needs, writes the file, reloads and shows which cards the worker could take. An existing home gets these skills from `mei update`.
 
-`mei board` marks a card that no worker can take when it sits in a column some job or worker takes from. That means it is missing a tag, or every worker who could take it is paused. `mei worker list` and `show` print JSON with `--json`, and so does `mei board`, with `nobodyCanTake` on each card.
+`mei board` marks a card that no worker can take when it sits in a column some job or worker takes from. That means it is missing a tag, or every worker who could take it is paused. `mei board add` says so too when no worker can take the card it added. `mei worker list` and `show` print JSON with `--json`, and so does `mei board`, with `waitingForUser` and `nobodyCanTake` on each card.
 
 ## Receiving results
 
-A program receives the result of each scheduled run and background task as it finishes by subscribing to the daemon. `npm run listen` is such a subscriber: it prints every result as one JSON line, with the answer in `result`, or the reason in `error` when the run failed. When a background task starts, it also prints a line with `"status":"running"`, so a program can show what is running; the result of that task comes later on a line of its own.
+A program receives the result of each scheduled run and background task, and each question a worker asks you, as it finishes by subscribing to the daemon. `npm run listen` is such a subscriber: it prints every result as one JSON line, with the answer in `result`, or the reason in `error` when the run failed. When a background task starts, it also prints a line with `"status":"running"`, so a program can show what is running; the result of that task comes later on a line of its own.
 
 For example, to opt into desktop notifications from the shell:
 
@@ -381,7 +387,7 @@ The daemon is the one long-lived process: it holds the message queue, fires sche
 | `npm run listen` | print the result of each scheduled run as it finishes |
 | `npm run schedule -- <list\|run\|add\|remove\|enable\|disable>` | [manage schedules](#managing-schedules) |
 | `npm run background -- <add\|watch\|list\|cancel>` | [run a task or watch a script in the background](#background-tasks) |
-| `npm run board -- [show\|add\|comment\|tag\|untag\|move]` | [use the task board](#task-board) |
+| `npm run board -- [show\|tags\|add\|comment\|tag\|untag\|move]` | [use the task board](#task-board) |
 | `npm run worker -- <list\|show\|pause\|resume>` | [see and pause workers](#workers) |
 | `npm run config -- [get <key> \| set <key> <value>]` | [change settings](#configuration) |
 | `npm run update` | [replace home files with newer ones from the template](#home) |

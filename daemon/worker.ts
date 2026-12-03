@@ -17,9 +17,9 @@ import {
   stepAfter,
   waitingAt,
 } from "./inbox.ts";
-import type { BackgroundTask, InboxEvent, Step, StepOutput } from "./inbox.ts";
+import type { BackgroundTask, CardQuestion, InboxEvent, Step, StepOutput } from "./inbox.ts";
 import { commitMemory } from "./memory.ts";
-import { backgroundSkillPath, chatSessionsDir, dreamPromptPath, home, logsDir, summarizePromptPath } from "./paths.ts";
+import { backgroundSkillPath, boardSkillPath, chatSessionsDir, dreamPromptPath, home, logsDir, summarizePromptPath } from "./paths.ts";
 import { fillPrompt } from "./prompts.ts";
 import { contextFor, findRole, firstWords, route } from "./router.ts";
 import { describeEnd, maxScriptAttempts, runScript, scriptFiles, watchScript } from "./script.ts";
@@ -60,6 +60,10 @@ const backgroundHint = `## Background tasks
 When a task will take more than a few minutes, or the user wants something done or said at a later time, follow ${backgroundSkillPath} to hand it to a background task, then tell the user you will report back.
 
 ${watchHint}`;
+
+const boardHint = `## Task board
+
+When the user asks for work to be done, such as a change to code or a document, follow ${boardSkillPath} to put it on the task board in place of doing it or handing it to a background task, then tell the user which card you added. When the user answers a question from a card, follow it to put the answer on the card.`;
 
 const inBackground = `You are running as a background task: the user is not here to answer questions, so decide for yourself and report what you did.
 
@@ -176,6 +180,7 @@ function aboutOf({ type, payload, runAt }: InboxEvent): About {
   if (type === "user.message") return { message: (payload as { text: string }).text };
   if (type === "timer.fired") return { schedule: (payload as ScheduledJob).name };
   if (type === "task.script") return { script: (payload as ScriptTask).command };
+  if (type === "card.question") return { card: (payload as CardQuestion).title };
   const { text, say } = payload as BackgroundTask;
   if (!say) return { task: text };
   return { reminder: true, minutesLate: Math.max(0, Math.round((Date.now() - (runAt ?? Date.now())) / 60_000)) };
@@ -200,38 +205,33 @@ const agentWorkByType: Record<string, Work | undefined> = {
       sessionId,
       sessionDir: chatSessionsDir,
       model: role.model,
-      appendSystemPrompt: [context, backgroundHint].filter(Boolean).join("\n\n"),
+      appendSystemPrompt: [context, boardHint, backgroundHint].filter(Boolean).join("\n\n"),
       logFile,
       onLine,
     });
     if (!ok) throw new Error(error);
     return { output: response, sessionId, topic: `${topic} · ${role.name}` };
   },
-  "task.script": async (event, deps, signal) => {
+  "task.script": (event, deps, signal) => {
     const { command, folder, sessionId, attempt } = event.payload as ScriptTask;
-    const session = findSession(deps.db, sessionId);
-    const role = findRole(deps.config, session?.role);
-    const topic = session?.topic ?? firstWords(command);
-    const sessionFolder = session?.folder || home;
-    const context = session?.context ?? contextFor(undefined, shortTermMemory(deps.db));
     const next =
       attempt < maxScriptAttempts
         ? `If it did not, find out why, fix it, and start it again with \`mei background watch\`, never in the foreground, which mei allows ${maxScriptAttempts - attempt} more times.`
         : "mei will not start it again, so if it did not, say why and what you would try next.";
-    openSession(deps.db, { id: sessionId, topic, role: role.name, folder: sessionFolder, context });
-    const { ok, response, error } = await deps.run({
-      prompt: `The script you started with \`mei background watch\` has ended: \`${command}\`, run in ${folder}. ${event.handoff}\n\nCheck whether it did what it was meant to do. ${next} Then report to the user what came of it.`,
-      cwd: sessionFolder,
+    return resumeSession(event, deps, signal, {
       sessionId,
-      sessionDir: chatSessionsDir,
-      model: role.model,
-      appendSystemPrompt: [context, inBackground].filter(Boolean).join("\n\n"),
-      logFile: logFileOf(event),
-      timeoutMinutes: deps.config.background.timeoutMinutes,
-      signal,
+      newTopic: firstWords(command),
+      prompt: `The script you started with \`mei background watch\` has ended: \`${command}\`, run in ${folder}. ${event.handoff}\n\nCheck whether it did what it was meant to do. ${next} Then report to the user what came of it.`,
+      instructions: inBackground,
     });
-    if (!ok) throw new Error(response ? `${error}\n\nWhat it had so far:\n${response}` : error);
-    return { output: response, sessionId, topic: `${topic} · ${role.name}` };
+  },
+  "card.question": (event, deps, signal) => {
+    const { cardId, title, sessionId, helpTag } = event.payload as CardQuestion;
+    return resumeSession(event, deps, signal, {
+      sessionId,
+      newTopic: title,
+      prompt: `A worker on card #${cardId} "${title}" on the task board needs the user's answer, and the card waits until it has one. Run \`mei board show ${cardId}\` for the question and what led to it, then ask the user, with what they need to answer and the card's number. When they answer, put the answer on the card and remove its ${helpTag} tag as ${boardSkillPath} says.`,
+    });
   },
   "timer.fired": async (event, deps) => {
     const job = event.payload as PromptJob;
@@ -283,6 +283,35 @@ const agentWorkByType: Record<string, Work | undefined> = {
     return { output: response, topic: "dream" };
   },
 };
+
+type Resumption = { sessionId: string; newTopic: string; prompt: string; instructions?: string };
+
+async function resumeSession(
+  event: InboxEvent,
+  deps: Deps,
+  signal: AbortSignal,
+  { sessionId, newTopic, prompt, instructions }: Resumption,
+): Promise<StepOutput> {
+  const session = findSession(deps.db, sessionId);
+  const role = findRole(deps.config, session?.role);
+  const topic = session?.topic ?? newTopic;
+  const folder = session?.folder || home;
+  const context = session?.context ?? contextFor(undefined, shortTermMemory(deps.db));
+  openSession(deps.db, { id: sessionId, topic, role: role.name, folder, context });
+  const { ok, response, error } = await deps.run({
+    prompt,
+    cwd: folder,
+    sessionId,
+    sessionDir: chatSessionsDir,
+    model: role.model,
+    appendSystemPrompt: [context, instructions].filter(Boolean).join("\n\n"),
+    logFile: logFileOf(event),
+    timeoutMinutes: deps.config.background.timeoutMinutes,
+    signal,
+  });
+  if (!ok) throw new Error(response ? `${error}\n\nWhat it had so far:\n${response}` : error);
+  return { output: response, sessionId, topic: `${topic} · ${role.name}` };
+}
 
 function logFileOf(event: InboxEvent): string {
   return join(logsDir, `${event.id}.jsonl`);

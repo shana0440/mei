@@ -31,7 +31,8 @@ export type Requests = {
   cancel: { message: { eventId: number }; reply: {} };
   board: { message: {}; reply: { columns: MarkedColumn[] } };
   card: { message: { id: number }; reply: { card: CardDetails } };
-  addCard: { message: { card: CardRequest }; reply: { id: number } };
+  tags: { message: {}; reply: { tags: string[] } };
+  addCard: { message: { card: CardRequest }; reply: { id: number; nobodyCanTake: boolean } };
   editCard: { message: { edit: CardEdit; turnToken?: string }; reply: {} };
   finishCard: { message: { id: number; to: string; summary: string; turnToken: string }; reply: {} };
   workers: { message: {}; reply: { workers: WorkerListing[] } };

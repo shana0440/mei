@@ -8,7 +8,7 @@ import { runCommand } from "./client.ts";
 import { loadConfig } from "./config.ts";
 import type { Config } from "./config.ts";
 import { openDb } from "./db.ts";
-import { canTake, listWorker, loadTeam, markCards, setPaused } from "./jobs.ts";
+import { canTake, listWorker, loadTeam, markCards, nobodyCanTake, setPaused } from "./jobs.ts";
 import type { Team } from "./jobs.ts";
 import {
   addEvent,
@@ -21,7 +21,7 @@ import {
   recoverRunning,
   takingOverScript,
 } from "./inbox.ts";
-import type { BackgroundTask, InboxEvent } from "./inbox.ts";
+import type { BackgroundTask, CardQuestion, InboxEvent } from "./inbox.ts";
 import { boardPath, chatSessionsDir, configPath, dbPath, home, logsDir, memoryDir, notebooksDir, socketPath } from "./paths.ts";
 import { run } from "./runner.ts";
 import { maxScriptAttempts } from "./script.ts";
@@ -51,7 +51,16 @@ await runCommand(async () => {
   const db = openDb(dbPath);
   const board = new Board(db, loadBoard(boardPath));
   board.checkFits(board.settings, boardPath);
-  const dispatcher = new Dispatcher(db, board);
+  const dispatcher = new Dispatcher(db, board, ({ id, title, sessionId }) => {
+    const question: CardQuestion = {
+      cardId: id,
+      title,
+      sessionId: (sessionId !== null && findSession(db, sessionId)?.id) || randomUUID(),
+      helpTag: board.settings.helpTag,
+    };
+    addEvent(db, { type: "card.question", payload: question }, Date.now());
+    wake();
+  });
   let team: Team;
   const setTeam = (next: Team) => {
     team = next;
@@ -69,7 +78,7 @@ await runCommand(async () => {
     onFinished: (event) => {
       const origin = event.type === "task.background" ? (event.payload as BackgroundTask).origin
         : event.type === "task.script" ? (event.payload as ScriptTask).sessionId : undefined;
-      const inSession = ["user.message", "task.background", "task.script"].includes(event.type);
+      const inSession = ["user.message", "task.background", "task.script", "card.question"].includes(event.type);
       const sessions = inSession ? [event.sessionId, origin] : [];
       for (const id of new Set(sessions)) {
         if (id && findSession(db, id)) setIdleTimer(db, id, Date.now() + config.idle.afterMinutes * 60_000);
@@ -218,7 +227,7 @@ await runCommand(async () => {
       db.exec("BEGIN");
       try {
         db.exec(`DELETE FROM events WHERE NOT (
-            type IN ('timer.fired', 'task.background', 'task.script') AND status IN ('pending', 'running')
+            type IN ('timer.fired', 'task.background', 'task.script', 'card.question') AND status IN ('pending', 'running')
             OR type = 'timer.fired' AND status = 'done'
           );
           DELETE FROM sessions WHERE id NOT IN (SELECT json_extract(payload, '$.sessionId') FROM events WHERE type = 'task.script');
@@ -247,7 +256,14 @@ await runCommand(async () => {
     },
     board: () => ({ columns: markCards(team, dispatcher.listColumns()) }),
     card: ({ id }) => ({ card: dispatcher.card(id) }),
-    addCard: ({ card }) => ({ id: dispatcher.create(card, "user") }),
+    tags: () => {
+      const tags = [...dispatcher.listCards().flatMap((card) => card.tags), ...team.workers.flatMap((worker) => worker.requiresTags)];
+      return { tags: [...new Set(tags)].filter((tag) => tag !== board.settings.helpTag).sort() };
+    },
+    addCard: ({ card }) => {
+      const id = dispatcher.create(card, "user");
+      return { id, nobodyCanTake: nobodyCanTake(team, dispatcher.card(id)) };
+    },
     editCard: ({ edit, turnToken }) => {
       dispatcher.edit(edit, turnToken);
       return {};

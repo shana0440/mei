@@ -114,6 +114,26 @@ const migrations = [
    INSERT INTO cards_without_placement SELECT id, title, description, created_at FROM cards;
    DROP TABLE cards;
    ALTER TABLE cards_without_placement RENAME TO cards`,
+  "ALTER TABLE cards ADD COLUMN session_id TEXT",
+  `DROP VIEW messages;
+   CREATE VIEW messages AS
+     SELECT id AS eventId, session_id AS sessionId, created_at AS at, 'user' AS role,
+            json_extract(payload, '$.text') AS text FROM events WHERE type = 'user.message'
+     UNION ALL
+     SELECT id, COALESCE(json_extract(payload, '$.origin'), json_extract(payload, '$.sessionId'), session_id),
+            finished_at, 'assistant', COALESCE(error, result)
+     FROM events WHERE type IN ('user.message','task.script','task.background','card.question') AND status IN ('done','failed')`,
+  `CREATE TABLE card_comments (
+     id INTEGER PRIMARY KEY,
+     card_id INTEGER NOT NULL REFERENCES cards (id),
+     at INTEGER NOT NULL,
+     author TEXT NOT NULL,
+     text TEXT NOT NULL
+   );
+   INSERT INTO card_comments (card_id, at, author, text)
+     SELECT card_id, at, actor, json_extract(change, '$.text') FROM card_history
+     WHERE json_extract(change, '$.type') = 'commented' ORDER BY id;
+   DELETE FROM card_history WHERE json_extract(change, '$.type') = 'commented'`,
 ];
 
 export function openDb(path: string): DatabaseSync {

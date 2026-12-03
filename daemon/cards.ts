@@ -7,6 +7,7 @@ import type { MarkedCard, MarkedColumn } from "./jobs.ts";
 const usage = `Usage:
   mei board [--json]
   mei board show <card> [--json]
+  mei board tags [--json]
   mei board add "<title>" [--description <text>] [--tag <tag>]... [--column <column>]
   mei board comment <card> "<text>"
   mei board tag <card> <tag>...
@@ -22,8 +23,8 @@ function cardId(text: string | undefined): number {
   return id;
 }
 
-function line({ id, title, tags, holder, nobodyCanTake }: MarkedCard): string {
-  const state = holder !== null ? `held by ${holder}` : nobodyCanTake ? "no worker can take it" : "";
+function line({ id, title, tags, holder, waitingForUser, nobodyCanTake }: MarkedCard): string {
+  const state = holder !== null ? `held by ${holder}` : waitingForUser ? "waiting for the user" : nobodyCanTake ? "no worker can take it" : "";
   return [`  #${id}`, title, tags.join(", "), state].filter(Boolean).join("  ");
 }
 
@@ -38,8 +39,6 @@ function changed(change: CardChange): string {
   switch (change.type) {
     case "created":
       return `created in ${change.column}${change.tags.length ? ` with tags ${change.tags.join(", ")}` : ""}`;
-    case "commented":
-      return `commented:\n${change.text.replace(/^/gm, "    ")}`;
     case "tagged":
       return `added tags ${change.tags.join(", ")}`;
     case "untagged":
@@ -58,6 +57,9 @@ function printCard(card: CardDetails): void {
   const facts = [`column ${card.column}`, card.tags.length ? `tags ${card.tags.join(", ")}` : "", card.holder ? `held by ${card.holder}` : ""];
   console.log(facts.filter(Boolean).join("  ·  "));
   if (card.description) console.log(`\n${card.description}`);
+  console.log("\nComments:");
+  if (card.comments.length === 0) console.log("none");
+  for (const { at, author, text } of card.comments) console.log(`${new Date(at).toLocaleString()}  ${author}\n${text.replace(/^/gm, "    ")}`);
   console.log("\nHistory:");
   for (const { at, actor, change } of card.history) console.log(`${new Date(at).toLocaleString()}  ${actor}  ${changed(change)}`);
 }
@@ -94,12 +96,17 @@ await runCommand(async () => {
     print(card, printCard);
     return;
   }
+  if (action === "tags" && args.length === 0) {
+    const { tags } = await request({ type: "tags" });
+    print(tags, (tags) => console.log(tags.join("\n") || "No tags yet"));
+    return;
+  }
   if (action === "add" && args.length === 1) {
-    const { id } = await request({
+    const { id, nobodyCanTake } = await request({
       type: "addCard",
-      card: { title: args[0], description: values.description, tags: values.tag, column: values.column },
+      card: { title: args[0], description: values.description, tags: values.tag, column: values.column, sessionId: process.env.PI_SESSION_ID },
     });
-    console.log(`Added #${id}`);
+    console.log(nobodyCanTake ? `Added #${id}, but no worker can take it` : `Added #${id}`);
     return;
   }
   if (action === "comment" && args.length === 2) {

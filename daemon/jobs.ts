@@ -45,16 +45,16 @@ export type WorkerListing = WorkerSettings & { holds: CardSummary | null };
 export type WorkerDetails = WorkerListing & { canTake: CardSummary[] };
 
 export function canTake(worker: WorkerSettings, card: CardSummary): boolean {
-  return !worker.paused && card.holder === null && worker.takesFrom.includes(card.column) && worker.requiresTags.every((tag) => card.tags.includes(tag));
+  return !worker.paused && card.holder === null && !card.waitingForUser && worker.takesFrom.includes(card.column) && worker.requiresTags.every((tag) => card.tags.includes(tag));
 }
 
-function nobodyCanTake(team: Team, card: CardSummary): boolean {
-  if (card.holder !== null || !team.takenFrom.includes(card.column)) return false;
-  return !team.workers.some((worker) => canTake(worker, card));
+export function nobodyCanTake(team: Team, card: CardSummary): boolean {
+  return card.holder === null && !card.waitingForUser && !team.workers.some((worker) => canTake(worker, card));
 }
 
 export function markCards(team: Team, columns: ColumnListing[]): MarkedColumn[] {
-  return columns.map((column) => ({ ...column, cards: column.cards.map((card) => ({ ...card, nobodyCanTake: nobodyCanTake(team, card) })) }));
+  const stuck = (card: CardSummary) => team.takenFrom.includes(card.column) && nobodyCanTake(team, card);
+  return columns.map((column) => ({ ...column, cards: column.cards.map((card) => ({ ...card, nobodyCanTake: stuck(card) })) }));
 }
 
 export function listWorker(worker: WorkerSettings, cards: CardSummary[]): WorkerListing {
