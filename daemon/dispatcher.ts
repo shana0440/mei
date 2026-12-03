@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
+import { attention } from "./board.ts";
 import type { Board, Column } from "./board.ts";
 import { Card } from "./card.ts";
 import type { CardContent, NewCard } from "./card.ts";
@@ -189,7 +190,6 @@ export class Dispatcher {
       const runId = this.startRun(claim);
       const { error, interruption } = await next({
         claim,
-        attention: limits.attention,
         logFile: join(logsDir, `worker-${runId}.jsonl`),
         timeoutMinutes: limits.runTimeoutMinutes,
       });
@@ -269,7 +269,7 @@ export class Dispatcher {
     if (summary === undefined) return false;
     this.dropIfRemoved(claim.worker);
     const card = this.card(claim.cardId);
-    if (card.column === this.board.settings.attention || this.board.column(card.column).notify) this.report(card, `${claim.worker}: ${summary}`, takenFrom(card));
+    if (card.column === attention.name || this.board.column(card.column).notify) this.report(card, `${claim.worker}: ${summary}`, takenFrom(card));
     return true;
   }
 
@@ -279,7 +279,7 @@ export class Dispatcher {
       this.activeClaim(claim.token);
       const card = Card.find(this.db, claim.cardId);
       card.comment("mei", summary);
-      const move = this.board.put(card.id, this.board.settings.attention);
+      const move = this.board.put(card.id, attention.name);
       if (move) card.record("mei", { type: "moved", ...move });
       this.end(claim);
     });

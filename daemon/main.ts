@@ -2,7 +2,7 @@ import { EventEmitter, once } from "node:events";
 import { randomUUID } from "node:crypto";
 import { mkdirSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { Board, loadBoard } from "./board.ts";
+import { attention, Board, loadBoard } from "./board.ts";
 import { Dispatcher } from "./dispatcher.ts";
 import { runCommand } from "./client.ts";
 import { loadConfig } from "./config.ts";
@@ -57,7 +57,7 @@ await runCommand(async () => {
       title,
       column,
       summary,
-      waitsForUser: column === board.settings.attention,
+      waitsForUser: column === attention.name,
       takenFrom,
       sessionId: (sessionId !== null && findSession(db, sessionId)?.id) || randomUUID(),
     };
