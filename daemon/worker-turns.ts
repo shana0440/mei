@@ -2,7 +2,7 @@ import { join } from "node:path";
 import type { Board, BoardSettings, Column } from "./board.ts";
 import type { CardDetails, Claim, Dispatcher } from "./dispatcher.ts";
 import { canTake } from "./jobs.ts";
-import type { Team, Worker } from "./jobs.ts";
+import type { Team, WorkerSettings } from "./jobs.ts";
 import { home, logsDir, workerSessionsDir } from "./paths.ts";
 import { run } from "./runner.ts";
 import { stopLeftovers, turnVariable } from "./turn-processes.ts";
@@ -19,11 +19,11 @@ const finishNow = (failure: string) => `${failure}. Finish this card now with me
 
 
 class CardWorker {
-  private readonly settings: Worker;
+  private readonly settings: WorkerSettings;
   private readonly claim: Claim;
   private readonly timeoutMinutes: number;
 
-  constructor(settings: Worker, claim: Claim, timeoutMinutes: number) {
+  constructor(settings: WorkerSettings, claim: Claim, timeoutMinutes: number) {
     this.settings = settings;
     this.claim = claim;
     this.timeoutMinutes = timeoutMinutes;
@@ -113,14 +113,14 @@ export function startTurns(dispatcher: Dispatcher, board: Board, currentTeam: ()
     running.set(claim.worker, turn);
     return turn;
   };
-  const runTurn = (settings: Worker, turn: Turn, opening: string) => {
+  const runTurn = (settings: WorkerSettings, turn: Turn, opening: string) => {
     const { claim } = turn;
     const limits = board.settings;
     void takeTurn(dispatcher, board, new CardWorker(settings, claim, limits.runTimeoutMinutes), turn, limits, opening)
       .catch(logStillHeld(claim))
       .finally(() => running.delete(claim.worker));
   };
-  const continuation = async (claim: Claim): Promise<{ settings: Worker; opening: string } | undefined> => {
+  const continuation = async (claim: Claim): Promise<{ settings: WorkerSettings; opening: string } | undefined> => {
     const left = await stopLeftovers(claim.token);
     if (left.length > 0) {
       const problem = `mei restarted while ${claim.worker} was working on this card and could not stop the old run (process ${left.join(", ")}). The card stays held; stop those processes, then run mei reload to resume ${claim.worker}.`;
