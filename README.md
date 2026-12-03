@@ -268,7 +268,6 @@ The columns are in `board.toml` in the home:
 
 ```toml
 attention = "ATTENTION"        # where a card goes when a worker's turn went wrong
-waiting_for_user = "WAITING"   # where a worker puts a question for you
 max_runs_per_card = 20         # runs of any worker on one card before it goes to attention
 corrective_resumes = 1         # resumes after a run ends without a valid finish
 run_timeout_minutes = 120      # stop one worker run after this long
@@ -278,7 +277,7 @@ description = "Cards ready for a worker."
 moves_to = ["DOING"]           # the columns a worker may move a card to from here; left out means none
 ```
 
-`attention` and `waiting_for_user` must name columns, and so must every `moves_to`. Run `mei reload` after editing; an invalid board, or one that drops a column that still has cards, is reported and the old board stays in use.
+`attention` must name a column, and so must every `moves_to`. Run `mei reload` after editing; an invalid board, or one that drops a column that still has cards, is reported and the old board stays in use.
 
 ```sh
 mei board                                   # the columns and their cards
@@ -326,6 +325,8 @@ mei worker show bob      # Bob's settings after overrides, and the cards he coul
 mei worker pause bob     # Bob takes no new cards; writes paused = true in workers/bob.toml
 mei worker resume bob
 mei worker run bob       # Bob takes his oldest card and works one turn
+mei worker stop bob      # interrupt Bob's run; he is resumed once to comment and finish his card
+mei worker stop bob --kill   # stop Bob with no resume; his card goes to attention
 ```
 
 `mei worker run` claims the oldest card the worker can take and moves it to the column it moves to. The worker runs beside chat in a fresh session in mei's home, with the job's and worker's instructions, the card, its comments and history, and the board's columns. It does not get mei's home `AGENTS.md`, memory or notebooks. While running, the worker comments on the card with `mei board comment` and ends its turn with:
@@ -335,6 +336,10 @@ mei board finish 12 --to REVIEW --summary "What was done and what remains"
 ```
 
 Only a running worker can finish its own card. A column the card can't move to is rejected with the columns it can. When the run ends, mei applies the finish and releases the card. A run without a valid finish is resumed in the same session up to `corrective_resumes` times, then the card goes to attention with a comment saying why. `run_timeout_minutes` stops a run and the same check applies. Runs of every worker on a card count toward `max_runs_per_card`.
+
+`mei worker stop` interrupts the worker's run and waits for it to exit. If the worker had already finished the card, the finish is applied; otherwise the same session is resumed once, told to comment what it did and finish the card. If that run doesn't finish it either, the card goes to attention. The resume counts toward `max_runs_per_card`. With `--kill`, the worker is not resumed and the card goes to attention, even if the worker had finished it.
+
+While a worker's agent runs, its process id is in `state/workers/<name>.pid`; the file is removed once the run and every process it started have exited. A turn outlives a restart of the daemon. When mei starts and finds a pid file for a worker that holds a card, it stops what is left of that run, every process started with that turn, and makes sure they have exited. If the worker had already finished the card, mei applies the finish; otherwise it resumes the same session to continue the card, and that run counts toward `max_runs_per_card` like any other. If a process won't exit, the card stays held and mei comments which processes are left; stop them and run `mei reload` to try again.
 
 Ask mei to add a job or a worker and it follows the `add-job` or `add-worker` skill in the home: it asks you for what it needs, writes the file, reloads and shows which cards the worker could take. An existing home gets these skills from `mei update`.
 

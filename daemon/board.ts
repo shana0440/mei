@@ -13,25 +13,21 @@ const column = z.strictObject({
 
 const boardFile = z.strictObject({
   attention: text,
-  waiting_for_user: text,
   max_runs_per_card: z.number().int().positive().default(20),
   corrective_resumes: z.number().int().nonnegative().default(1),
   run_timeout_minutes: z.number().positive().finite().default(120),
   columns: z.record(z.string(), column, missingOr("must be written as [columns.<name>]")),
-}).superRefine(({ attention, waiting_for_user, columns }, ctx) => {
+}).superRefine(({ attention, columns }, ctx) => {
   const names = Object.keys(columns);
   if (names.length === 0) ctx.addIssue({ code: "custom", path: ["columns"], message: "define at least one column as [columns.<name>]" });
-  for (const [key, name] of Object.entries({ attention, waiting_for_user })) {
-    if (!names.includes(name)) ctx.addIssue({ code: "custom", path: [key], message: `"${name}" is not a column` });
-  }
+  if (!names.includes(attention)) ctx.addIssue({ code: "custom", path: ["attention"], message: `"${attention}" is not a column` });
   for (const [name, { moves_to }] of Object.entries(columns)) {
     for (const target of moves_to.filter((target) => !names.includes(target))) {
       ctx.addIssue({ code: "custom", path: ["columns", name, "moves_to"], message: `"${target}" is not a column` });
     }
   }
-}).transform(({ attention, waiting_for_user, max_runs_per_card, corrective_resumes, run_timeout_minutes, columns }) => ({
+}).transform(({ attention, max_runs_per_card, corrective_resumes, run_timeout_minutes, columns }) => ({
   attention,
-  waitingForUser: waiting_for_user,
   maxRunsPerCard: max_runs_per_card,
   correctiveResumes: corrective_resumes,
   runTimeoutMinutes: run_timeout_minutes,

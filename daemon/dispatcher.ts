@@ -1,9 +1,15 @@
 import { randomUUID } from "node:crypto";
+import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import type { Board, Column } from "./board.ts";
 import { Card } from "./card.ts";
 import type { CardContent, NewCard } from "./card.ts";
+import { stopLeftovers, Worker } from "./card-worker.ts";
+import type { Brief, Interruption, RunEnd } from "./card-worker.ts";
 import { inTransaction } from "./db.ts";
+import { canTake } from "./jobs.ts";
+import type { Team } from "./jobs.ts";
+import { logsDir } from "./paths.ts";
 
 export type CardSummary = { id: number; title: string; column: string; tags: string[]; holder: string | null };
 export type CardDetails = CardContent & CardSummary;
@@ -26,9 +32,18 @@ export type Claim = {
 const selectClaim = `SELECT id, card_id AS cardId, worker, session_id AS sessionId, token,
   handoff_to AS handoffTo, handoff_summary AS handoffSummary FROM claims`;
 
+type NextRun = (brief: Brief) => Promise<RunEnd>;
+
+function logStillHeld(claim: Claim) {
+  return (error: Error) => console.error(`Worker ${claim.worker} on #${claim.cardId}: ${error.message}; the card stays held`);
+}
+
 export class Dispatcher {
   private readonly db: DatabaseSync;
   private readonly board: Board;
+  private readonly workers = new Map<string, Worker>();
+  private readonly recovering = new Map<string, Promise<void>>();
+  private readonly removed = new Set<string>();
 
   constructor(db: DatabaseSync, board: Board) {
     this.db = db;
@@ -79,7 +94,125 @@ export class Dispatcher {
     });
   }
 
-  assign(worker: string, canTake: (card: CardSummary) => boolean): Claim {
+  updateWorkers(team: Team): void {
+    for (const settings of team.workers) {
+      const worker = this.workers.get(settings.name);
+      if (worker) worker.settings = settings;
+      else this.workers.set(settings.name, new Worker(settings));
+      this.removed.delete(settings.name);
+    }
+    const holders = this.activeClaims().map((claim) => claim.worker);
+    for (const [name, worker] of this.workers) {
+      if (team.workers.some((settings) => settings.name === name)) continue;
+      if (worker.running || holders.includes(name)) this.removed.add(name);
+      else this.workers.delete(name);
+    }
+  }
+
+  assign(name: string): Claim {
+    const worker = this.workers.get(name);
+    if (!worker || this.removed.has(name)) throw new Error(`No worker is named "${name}"`);
+    if (worker.running) throw new Error(`${name} is already running`);
+    if (worker.settings.paused) throw new Error(`${name} is paused; run mei worker resume ${name} first`);
+    const claim = this.claim(name, (card) => canTake(worker.settings, card));
+    this.supervise(worker, claim, (brief) => worker.work(brief, this.card(claim.cardId), this.board.settings.columns));
+    return claim;
+  }
+
+  recover(): void {
+    for (const claim of this.activeClaims()) {
+      if (this.workers.get(claim.worker)?.running || this.recovering.has(claim.worker)) continue;
+      const recovery = this.resumeAfterRestart(claim)
+        .catch(logStillHeld(claim))
+        .finally(() => this.recovering.delete(claim.worker));
+      this.recovering.set(claim.worker, recovery);
+    }
+  }
+
+  async stop(name: string, how: Interruption): Promise<number> {
+    await this.recovering.get(name);
+    const worker = this.workers.get(name);
+    const held = this.activeClaims().find((claim) => claim.worker === name);
+    if (!worker) throw new Error(`No worker is named "${name}"`);
+    if (!held) throw new Error(`${name} is not working on a card`);
+    if (!worker.running) throw new Error(`${name} holds #${held.cardId} but is not running; mei board show ${held.cardId} says why, and mei reload tries to continue them`);
+    await worker.interrupt(how);
+    return held.cardId;
+  }
+
+  recordHandoff(cardId: number, token: string, to: string, summary: string): void {
+    inTransaction(this.db, () => {
+      this.actorFor(cardId, token);
+      this.checkHandoff(cardId, to, summary);
+      this.db.prepare("UPDATE claims SET handoff_to = ?, handoff_summary = ? WHERE token = ?").run(to, summary, token);
+    });
+  }
+
+  private supervise(worker: Worker, claim: Claim, first: NextRun): void {
+    void this.superviseRuns(worker, claim, first).catch(logStillHeld(claim));
+  }
+
+  private async superviseRuns(worker: Worker, claim: Claim, first: NextRun): Promise<void> {
+    const limits = this.board.settings;
+    let next = first;
+    let failure: string | undefined;
+    let resumesLeft = limits.correctiveResumes;
+    for (;;) {
+      if (this.runsOn(claim.cardId) >= limits.maxRunsPerCard) {
+        failure = failure ? `${failure}; the card reached max_runs_per_card` : "The card reached max_runs_per_card";
+        break;
+      }
+      const runId = this.startRun(claim);
+      const { error, interruption } = await next({
+        claim,
+        logFile: join(logsDir, `worker-${runId}.jsonl`),
+        timeoutMinutes: limits.runTimeoutMinutes,
+      });
+      if (interruption === "kill") {
+        failure = `${claim.worker} was stopped with mei worker stop --kill`;
+        this.failRun(runId, failure);
+        break;
+      }
+      try {
+        if (this.release(claim)) return;
+        failure = error ? `${error}; the run ended without a valid finish` : "The run ended without a valid finish";
+      } catch (invalid) {
+        failure = `The recorded finish is no longer valid: ${(invalid as Error).message}`;
+      }
+      this.failRun(runId, failure);
+      if (interruption === "stop") {
+        next = (brief) => worker.stopped(brief);
+        resumesLeft = 0;
+        continue;
+      }
+      if (resumesLeft === 0) break;
+      resumesLeft--;
+      const reason = failure;
+      next = (brief) => worker.finishNow(brief, reason);
+    }
+    this.sendToAttention(claim, failure);
+  }
+
+  private async resumeAfterRestart(claim: Claim): Promise<void> {
+    const left = await stopLeftovers(claim);
+    if (left.length > 0) {
+      const problem = `mei restarted while ${claim.worker} was working on this card and could not stop the old run (process ${left.join(", ")}). The card stays held; stop those processes, then run mei reload to resume ${claim.worker}.`;
+      Card.find(this.db, claim.cardId).comment("mei", problem);
+      console.error(`#${claim.cardId}: ${problem}`);
+      return;
+    }
+    let rejected: string | undefined;
+    try {
+      if (this.release(claim)) return;
+    } catch (invalid) {
+      rejected = `The finish you recorded before mei restarted is no longer valid: ${(invalid as Error).message}`;
+    }
+    const worker = this.workers.get(claim.worker);
+    if (!worker) return this.sendToAttention(claim, `mei restarted and ${claim.worker} is no longer a worker`);
+    this.supervise(worker, claim, (brief) => (rejected ? worker.finishNow(brief, rejected) : worker.continue(brief)));
+  }
+
+  private claim(worker: string, canTake: (card: CardSummary) => boolean): Claim {
     return inTransaction(this.db, () => {
       const held = this.db.prepare("SELECT card_id AS cardId FROM claims WHERE worker = ? AND released_at IS NULL").get(worker);
       if (held) throw new Error(`${worker} already holds #${held.cardId}`);
@@ -99,16 +232,8 @@ export class Dispatcher {
     });
   }
 
-  recordHandoff(cardId: number, token: string, to: string, summary: string): void {
-    inTransaction(this.db, () => {
-      this.actorFor(cardId, token);
-      this.checkHandoff(cardId, to, summary);
-      this.db.prepare("UPDATE claims SET handoff_to = ?, handoff_summary = ? WHERE token = ?").run(to, summary, token);
-    });
-  }
-
-  release(claim: Claim): boolean {
-    return inTransaction(this.db, () => {
+  private release(claim: Claim): boolean {
+    const released = inTransaction(this.db, () => {
       const { handoffTo, handoffSummary } = this.activeClaim(claim.token);
       if (handoffTo === null || handoffSummary === null) return false;
       this.checkHandoff(claim.cardId, handoffTo, handoffSummary);
@@ -117,9 +242,11 @@ export class Dispatcher {
       this.end(claim);
       return true;
     });
+    if (released) this.dropIfRemoved(claim.worker);
+    return released;
   }
 
-  sendToAttention(claim: Claim, reason: string): void {
+  private sendToAttention(claim: Claim, reason: string): void {
     inTransaction(this.db, () => {
       this.activeClaim(claim.token);
       const card = Card.find(this.db, claim.cardId);
@@ -128,19 +255,28 @@ export class Dispatcher {
       if (move) card.record("mei", { type: "moved", ...move });
       this.end(claim);
     });
+    this.dropIfRemoved(claim.worker);
   }
 
-  runsOn(cardId: number): number {
+  private dropIfRemoved(name: string): void {
+    if (this.removed.delete(name)) this.workers.delete(name);
+  }
+
+  private activeClaims(): Claim[] {
+    return this.db.prepare(`${selectClaim} WHERE released_at IS NULL ORDER BY id`).all() as Claim[];
+  }
+
+  private runsOn(cardId: number): number {
     const { count } = this.db.prepare(`SELECT COUNT(*) AS count FROM claim_runs r
       JOIN claims c ON c.id = r.claim_id WHERE c.card_id = ?`).get(cardId) as { count: number };
     return count;
   }
 
-  startRun(claim: Claim): number {
+  private startRun(claim: Claim): number {
     return Number(this.db.prepare("INSERT INTO claim_runs (claim_id, started_at) VALUES (?, ?)").run(claim.id, Date.now()).lastInsertRowid);
   }
 
-  failRun(runId: number, reason: string): void {
+  private failRun(runId: number, reason: string): void {
     this.db.prepare("UPDATE claim_runs SET error = ? WHERE id = ?").run(reason, runId);
   }
 

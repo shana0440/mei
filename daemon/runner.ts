@@ -14,6 +14,7 @@ export type RunOptions = {
   appendSystemPrompt?: string;
   logFile?: string;
   onLine?: (line: string) => void;
+  onStart?: (pid: number) => void;
   timeoutMinutes?: number;
   signal?: AbortSignal;
   env?: Record<string, string>;
@@ -105,6 +106,7 @@ export async function run(options: RunOptions): Promise<RunResult> {
     detached: stoppable,
     stdio: ["ignore", "pipe", "pipe"],
   });
+  if (child.pid !== undefined) options.onStart?.(child.pid);
   const signalGroup = (signal: NodeJS.Signals) => {
     try {
       if (child.pid !== undefined) process.kill(-child.pid, signal);

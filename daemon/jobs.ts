@@ -28,7 +28,7 @@ const workerFile = z.strictObject({
   paused: z.boolean({ error: "must be true or false" }).default(false),
 });
 
-export type Worker = {
+export type WorkerSettings = {
   name: string;
   job: string;
   model: string;
@@ -38,13 +38,13 @@ export type Worker = {
   paused: boolean;
 };
 
-export type Team = { workers: Worker[]; takenFrom: string[] };
+export type Team = { workers: WorkerSettings[]; takenFrom: string[] };
 export type MarkedCard = CardSummary & { nobodyCanTake: boolean };
 export type MarkedColumn = Omit<ColumnListing, "cards"> & { cards: MarkedCard[] };
-export type WorkerListing = Worker & { holds: CardSummary | null };
+export type WorkerListing = WorkerSettings & { holds: CardSummary | null };
 export type WorkerDetails = WorkerListing & { canTake: CardSummary[] };
 
-export function canTake(worker: Worker, card: CardSummary): boolean {
+export function canTake(worker: WorkerSettings, card: CardSummary): boolean {
   return !worker.paused && card.holder === null && worker.takesFrom.includes(card.column) && worker.requiresTags.every((tag) => card.tags.includes(tag));
 }
 
@@ -57,7 +57,7 @@ export function markCards(team: Team, columns: ColumnListing[]): MarkedColumn[] 
   return columns.map((column) => ({ ...column, cards: column.cards.map((card) => ({ ...card, nobodyCanTake: nobodyCanTake(team, card) })) }));
 }
 
-export function listWorker(worker: Worker, cards: CardSummary[]): WorkerListing {
+export function listWorker(worker: WorkerSettings, cards: CardSummary[]): WorkerListing {
   return { ...worker, holds: cards.find((card) => card.holder === worker.name) ?? null };
 }
 
@@ -95,7 +95,7 @@ export function loadTeam(board: BoardSettings): Team {
     if (job) problems.push(...columnProblems(board, job.takes_from, path));
     return [nameOf(path), job] as const;
   }));
-  const workers = tomlFiles(workersDir).flatMap((path): Worker[] => {
+  const workers = tomlFiles(workersDir).flatMap((path): WorkerSettings[] => {
     const worker = attempt(() => loadToml(path, workerFile));
     if (!worker) return [];
     if (!jobs.has(worker.job)) problems.push(`${path}: job "${worker.job}" is not defined in ${jobsDir}`);

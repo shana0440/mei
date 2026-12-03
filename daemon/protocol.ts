@@ -38,6 +38,7 @@ export type Requests = {
   worker: { message: { name: string }; reply: { worker: WorkerDetails } };
   pauseWorker: { message: { name: string; paused: boolean }; reply: {} };
   runWorker: { message: { name: string }; reply: { cardId: number; sessionId: string } };
+  stopWorker: { message: { name: string; kill: boolean }; reply: { cardId: number } };
 };
 
 export type RequestType = keyof Requests;
