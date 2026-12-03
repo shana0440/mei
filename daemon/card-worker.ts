@@ -35,7 +35,11 @@ export class Worker {
       controller,
       ended: this.runAgent(prompt, brief, controller.signal)
         .catch((thrown: Error) => thrown.message)
-        .then((error) => ({ error, interruption: current.interruption }))
+        .then(async (error) => {
+          const left = await stopLeftovers(brief.claim);
+          if (left.length > 0) console.error(`${this.settings.name}'s run on #${brief.card.id} left processes that would not exit: ${left.join(", ")}`);
+          return { error, interruption: current.interruption };
+        })
         .finally(() => (this.current = undefined)),
     };
     this.current = current;
