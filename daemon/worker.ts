@@ -211,31 +211,18 @@ const agentWorkByType: Record<string, Work | undefined> = {
     if (!ok) throw new Error(error);
     return { output: response, sessionId, topic: `${topic} · ${role.name}` };
   },
-  "task.script": async (event, deps, signal) => {
+  "task.script": (event, deps, signal) => {
     const { command, folder, sessionId, attempt } = event.payload as ScriptTask;
-    const session = findSession(deps.db, sessionId);
-    const role = findRole(deps.config, session?.role);
-    const topic = session?.topic ?? firstWords(command);
-    const sessionFolder = session?.folder || home;
-    const context = session?.context ?? contextFor(undefined, shortTermMemory(deps.db));
     const next =
       attempt < maxScriptAttempts
         ? `If it did not, find out why, fix it, and start it again with \`mei background watch\`, never in the foreground, which mei allows ${maxScriptAttempts - attempt} more times.`
         : "mei will not start it again, so if it did not, say why and what you would try next.";
-    openSession(deps.db, { id: sessionId, topic, role: role.name, folder: sessionFolder, context });
-    const { ok, response, error } = await deps.run({
-      prompt: `The script you started with \`mei background watch\` has ended: \`${command}\`, run in ${folder}. ${event.handoff}\n\nCheck whether it did what it was meant to do. ${next} Then report to the user what came of it.`,
-      cwd: sessionFolder,
+    return resumeSession(event, deps, signal, {
       sessionId,
-      sessionDir: chatSessionsDir,
-      model: role.model,
-      appendSystemPrompt: [context, inBackground].filter(Boolean).join("\n\n"),
-      logFile: logFileOf(event),
-      timeoutMinutes: deps.config.background.timeoutMinutes,
-      signal,
+      newTopic: firstWords(command),
+      prompt: `The script you started with \`mei background watch\` has ended: \`${command}\`, run in ${folder}. ${event.handoff}\n\nCheck whether it did what it was meant to do. ${next} Then report to the user what came of it.`,
+      instructions: inBackground,
     });
-    if (!ok) throw new Error(response ? `${error}\n\nWhat it had so far:\n${response}` : error);
-    return { output: response, sessionId, topic: `${topic} · ${role.name}` };
   },
   "timer.fired": async (event, deps) => {
     const job = event.payload as PromptJob;
@@ -287,6 +274,35 @@ const agentWorkByType: Record<string, Work | undefined> = {
     return { output: response, topic: "dream" };
   },
 };
+
+type Resumption = { sessionId: string; newTopic: string; prompt: string; instructions: string };
+
+async function resumeSession(
+  event: InboxEvent,
+  deps: Deps,
+  signal: AbortSignal,
+  { sessionId, newTopic, prompt, instructions }: Resumption,
+): Promise<StepOutput> {
+  const session = findSession(deps.db, sessionId);
+  const role = findRole(deps.config, session?.role);
+  const topic = session?.topic ?? newTopic;
+  const folder = session?.folder || home;
+  const context = session?.context ?? contextFor(undefined, shortTermMemory(deps.db));
+  openSession(deps.db, { id: sessionId, topic, role: role.name, folder, context });
+  const { ok, response, error } = await deps.run({
+    prompt,
+    cwd: folder,
+    sessionId,
+    sessionDir: chatSessionsDir,
+    model: role.model,
+    appendSystemPrompt: [context, instructions].filter(Boolean).join("\n\n"),
+    logFile: logFileOf(event),
+    timeoutMinutes: deps.config.background.timeoutMinutes,
+    signal,
+  });
+  if (!ok) throw new Error(response ? `${error}\n\nWhat it had so far:\n${response}` : error);
+  return { output: response, sessionId, topic: `${topic} · ${role.name}` };
+}
 
 function logFileOf(event: InboxEvent): string {
   return join(logsDir, `${event.id}.jsonl`);
