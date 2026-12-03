@@ -264,6 +264,8 @@ A watched script outlives the daemon: under the systemd service it runs in a sco
 
 The task board holds work as cards. A card has a title, a description, tags, comments, a column and a history of every change made to it. Tags are the only grouping: `project/mei` is just a tag.
 
+Ask mei for work, such as a change to code or a document, and the working agent puts it on the board as a card, following the `board` skill in the home. The card holds what the agent knows you need: your preferences, constraints and lessons from earlier tasks. It answers with the card's number right away and leaves the work to the [workers](#workers), so you can keep talking about something else. When no worker can take the card, it does the work itself or tells you. An existing home gets the skill from `mei update`.
+
 The columns are in `board.toml` in the home:
 
 ```toml

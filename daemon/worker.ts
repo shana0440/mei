@@ -19,7 +19,7 @@ import {
 } from "./inbox.ts";
 import type { BackgroundTask, InboxEvent, Step, StepOutput } from "./inbox.ts";
 import { commitMemory } from "./memory.ts";
-import { backgroundSkillPath, chatSessionsDir, dreamPromptPath, home, logsDir, summarizePromptPath } from "./paths.ts";
+import { backgroundSkillPath, boardSkillPath, chatSessionsDir, dreamPromptPath, home, logsDir, summarizePromptPath } from "./paths.ts";
 import { fillPrompt } from "./prompts.ts";
 import { contextFor, findRole, firstWords, route } from "./router.ts";
 import { describeEnd, maxScriptAttempts, runScript, scriptFiles, watchScript } from "./script.ts";
@@ -60,6 +60,10 @@ const backgroundHint = `## Background tasks
 When a task will take more than a few minutes, or the user wants something done or said at a later time, follow ${backgroundSkillPath} to hand it to a background task, then tell the user you will report back.
 
 ${watchHint}`;
+
+const boardHint = `## Task board
+
+When the user asks for work to be done, such as a change to code or a document, follow ${boardSkillPath} to put it on the task board in place of doing it or handing it to a background task, then tell the user which card you added.`;
 
 const inBackground = `You are running as a background task: the user is not here to answer questions, so decide for yourself and report what you did.
 
@@ -200,7 +204,7 @@ const agentWorkByType: Record<string, Work | undefined> = {
       sessionId,
       sessionDir: chatSessionsDir,
       model: role.model,
-      appendSystemPrompt: [context, backgroundHint].filter(Boolean).join("\n\n"),
+      appendSystemPrompt: [context, boardHint, backgroundHint].filter(Boolean).join("\n\n"),
       logFile,
       onLine,
     });

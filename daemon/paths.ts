@@ -16,6 +16,7 @@ export const workersDir = join(home, "workers");
 export const notebooksDir = join(home, "notebooks");
 export const memoryDir = join(home, "memory");
 export const backgroundSkillPath = join(home, ".agents", "skills", "background", "SKILL.md");
+export const boardSkillPath = join(home, ".agents", "skills", "board", "SKILL.md");
 
 const stateDir = join(home, "state");
 export const dbPath = join(stateDir, "mei.db");
