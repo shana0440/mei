@@ -252,19 +252,20 @@ export class Dispatcher {
   }
 
   private release(claim: Claim): boolean {
-    const released = inTransaction(this.db, () => {
+    const summary = inTransaction(this.db, () => {
       const { handoffTo, handoffSummary } = this.activeClaim(claim.token);
-      if (handoffTo === null || handoffSummary === null) return false;
+      if (handoffTo === null || handoffSummary === null) return undefined;
       this.checkHandoff(claim.cardId, handoffTo, handoffSummary);
       const { from, to } = this.board.move(claim.cardId, handoffTo);
       Card.find(this.db, claim.cardId).handOff(claim.worker, from, to, handoffSummary);
       this.end(claim);
-      return true;
+      return handoffSummary;
     });
-    if (!released) return false;
+    if (summary === undefined) return false;
     this.dropIfRemoved(claim.worker);
     const card = this.card(claim.cardId);
     if (card.waitingForUser) this.news.ask(card);
+    else if (this.board.column(card.column).notify) this.news.report(card, `${claim.worker}: ${summary}`);
     return true;
   }
 

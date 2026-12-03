@@ -9,6 +9,7 @@ export const text = z.string(missingOr("must be a string"));
 const column = z.strictObject({
   description: text,
   moves_to: z.array(text, { error: "must be a list of column names" }).default([]),
+  notify: z.boolean(missingOr("must be true or false")).default(false),
 }, missingOr("must be written as a table"));
 
 const boardFile = z.strictObject({
@@ -33,10 +34,11 @@ const boardFile = z.strictObject({
   maxRunsPerCard: max_runs_per_card,
   correctiveResumes: corrective_resumes,
   runTimeoutMinutes: run_timeout_minutes,
-  columns: Object.entries(columns).map(([name, { description, moves_to }]) => ({
+  columns: Object.entries(columns).map(([name, { description, moves_to, notify }]) => ({
     name,
     description,
     movesTo: moves_to,
+    notify,
   })),
 }));
 

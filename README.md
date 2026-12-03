@@ -278,6 +278,7 @@ run_timeout_minutes = 120      # stop one worker run after this long
 [columns.TODO]                 # one table per column, in the order mei board shows them
 description = "Cards ready for a worker."
 moves_to = ["DOING"]           # the columns a worker may move a card to from here; left out means none
+notify = false                 # report through listen each card a worker finishes into this column; left out means false
 ```
 
 `attention` must name a column, and so must every `moves_to`. Run `mei reload` after editing; an invalid board, or one that drops a column that still has cards, is reported and the old board stays in use.
@@ -352,7 +353,7 @@ Ask mei to add a job or a worker and it follows the `add-job` or `add-worker` sk
 
 ## Receiving results
 
-A program receives the result of each scheduled run and background task, each question a worker asks you, and each card sent to attention, as it finishes by subscribing to the daemon. `npm run listen` is such a subscriber: it prints every result as one JSON line, with the answer in `result`, or the reason in `error` when the run failed. When a background task starts, it also prints a line with `"status":"running"`, so a program can show what is running; the result of that task comes later on a line of its own. A card report has the card's `cardId`, `title`, `column` and `summary` in `payload`; other moves stay in the card's history.
+A program receives the result of each scheduled run and background task, each question a worker asks you, and each card sent to attention or finished by a worker into a column with `notify = true`, as it finishes by subscribing to the daemon. `npm run listen` is such a subscriber: it prints every result as one JSON line, with the answer in `result`, or the reason in `error` when the run failed. When a background task starts, it also prints a line with `"status":"running"`, so a program can show what is running; the result of that task comes later on a line of its own. A card report has the card's `cardId`, `title`, `column` and `summary` in `payload`; other moves stay in the card's history.
 
 For example, to opt into desktop notifications from the shell:
 
