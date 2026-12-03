@@ -62,7 +62,8 @@ async function takeTurn(dispatcher: Dispatcher, board: Board, worker: CardWorker
   const killed = `${claim.worker} was stopped with mei worker stop --kill`;
   let next = opening;
   let failure: string | undefined;
-  for (let resumesLeft = limits.correctiveResumes; ; resumesLeft--) {
+  let resumesLeft = limits.correctiveResumes;
+  for (;;) {
     if (turn.stop === "kill") {
       failure = killed;
       break;
@@ -94,7 +95,8 @@ async function takeTurn(dispatcher: Dispatcher, board: Board, worker: CardWorker
     }
     dispatcher.failRun(runId, failure);
     if (turn.stop) continue;
-    if (resumesLeft <= 0) break;
+    if (resumesLeft === 0) break;
+    resumesLeft--;
     next = finishNow(failure);
   }
   dispatcher.sendToAttention(claim, failure);
