@@ -17,7 +17,7 @@ import {
   stepAfter,
   waitingAt,
 } from "./inbox.ts";
-import type { BackgroundTask, CardReport, InboxEvent, Step, StepOutput } from "./inbox.ts";
+import type { BackgroundTask, CardReport, EventType, InboxEvent, Step, StepOutput } from "./inbox.ts";
 import { commitMemory } from "./memory.ts";
 import { backgroundSkillPath, boardSkillPath, chatSessionsDir, dreamPromptPath, home, logsDir, summarizePromptPath } from "./paths.ts";
 import { fillPrompt } from "./prompts.ts";
@@ -144,9 +144,8 @@ const work: Record<Step, Work> = {
     return { output: describeEnd(status, Date.now() - (event.startedAt ?? Date.now()), files) };
   },
   agent: (event, deps, signal) => {
-    const agentWork = agentWorkByType[event.type];
-    if (!agentWork) throw new Error(`No handler for event type "${event.type}"`);
-    return agentWork(event, deps, signal);
+    if (event.type === "task.background") throw new Error("A background task has no agent step");
+    return agentWorkByType[event.type](event, deps, signal);
   },
   background: async (event, deps, signal) => {
     const { text, role: roleName, folder } = event.payload as BackgroundTask;
@@ -186,7 +185,7 @@ function aboutOf({ type, payload, runAt }: InboxEvent): About {
   return { reminder: true, minutesLate: Math.max(0, Math.round((Date.now() - (runAt ?? Date.now())) / 60_000)) };
 }
 
-const agentWorkByType: Record<string, Work | undefined> = {
+const agentWorkByType: Record<Exclude<EventType, "task.background">, Work> = {
   "user.message": async (event, deps) => {
     const { text } = event.payload as { text: string };
     const logFile = logFileOf(event);

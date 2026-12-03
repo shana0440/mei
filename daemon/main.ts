@@ -21,7 +21,7 @@ import {
   recoverRunning,
   takingOverScript,
 } from "./inbox.ts";
-import type { BackgroundTask, CardReport, InboxEvent } from "./inbox.ts";
+import type { BackgroundTask, CardReport, EventType, InboxEvent } from "./inbox.ts";
 import { boardPath, chatSessionsDir, configPath, dbPath, home, logsDir, memoryDir, notebooksDir, socketPath } from "./paths.ts";
 import { run } from "./runner.ts";
 import { maxScriptAttempts } from "./script.ts";
@@ -81,8 +81,8 @@ await runCommand(async () => {
     onFinished: (event) => {
       const origin = event.type === "task.background" ? (event.payload as BackgroundTask).origin
         : event.type === "task.script" ? (event.payload as ScriptTask).sessionId : undefined;
-      const inSession = ["user.message", "task.background", "task.script", "card.report"].includes(event.type);
-      const sessions = inSession ? [event.sessionId, origin] : [];
+      const inSession: EventType[] = ["user.message", "task.background", "task.script", "card.report"];
+      const sessions = inSession.includes(event.type) ? [event.sessionId, origin] : [];
       for (const id of new Set(sessions)) {
         if (id && findSession(db, id)) setIdleTimer(db, id, Date.now() + config.idle.afterMinutes * 60_000);
       }
