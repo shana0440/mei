@@ -5,7 +5,7 @@ import type { ScriptTask } from "./script.ts";
 export type Step = "command" | "script" | "agent" | "background" | "voice";
 
 export type BackgroundTask = { origin?: string; text: string; say: boolean; role: string; folder: string };
-export type CardQuestion = { cardId: number; title: string; sessionId: string; helpTag: string };
+export type CardReport = { cardId: number; title: string; column: string; summary: string; waitsForUser: boolean; takenFrom: string; sessionId: string };
 
 export type InboxEvent = {
   id: number;
@@ -33,7 +33,7 @@ export function stepsOf({ type, payload }: Pick<InboxEvent, "type" | "payload">)
   if (type === "session.idle" || type === "dream") return ["agent"];
   if (type === "task.background") return (payload as BackgroundTask).say ? ["voice"] : ["background", "voice"];
   if (type === "task.script") return ["script", "agent", "voice"];
-  if (type === "card.question") return ["agent", "voice"];
+  if (type === "card.report") return ["agent", "voice"];
   const job = payload as ScheduledJob;
   return [
     ...("command" in job ? (["command"] as const) : []),
@@ -199,7 +199,7 @@ export function publishedAfter(db: DatabaseSync, id: number): InboxEvent[] {
     db,
     `WHERE (finished_at, id) > (COALESCE((SELECT finished_at FROM events WHERE id = ?), 0), ?) AND (
        status IN ('done', 'failed') AND type = 'timer.fired' AND json_extract(payload, '$.notify')
-       OR status IN ('done', 'failed') AND type IN ('task.background', 'task.script', 'card.question')
+       OR status IN ('done', 'failed') AND type IN ('task.background', 'task.script', 'card.report')
        OR status = 'failed' AND type = 'dream'
      )
      ORDER BY finished_at, id`,
@@ -225,7 +225,7 @@ export function recentlySaid(db: DatabaseSync, limit: number, now: number): Said
   return findEvents(
     db,
     `WHERE status = 'done' AND (
-       type IN ('user.message', 'task.background', 'task.script', 'card.question') OR (type = 'timer.fired' AND json_extract(payload, '$.notify'))
+       type IN ('user.message', 'task.background', 'task.script', 'card.report') OR (type = 'timer.fired' AND json_extract(payload, '$.notify'))
      )
      ORDER BY finished_at DESC LIMIT ?`,
     limit,
@@ -242,8 +242,8 @@ export function recentlySaid(db: DatabaseSync, limit: number, now: number): Said
       if (type === "task.script") {
         return { minutesAgo, script: cut((payload as ScriptTask).command), result: cut(result ?? "") };
       }
-      if (type === "card.question") {
-        return { minutesAgo, card: (payload as CardQuestion).title, result: cut(result ?? "") };
+      if (type === "card.report") {
+        return { minutesAgo, card: (payload as CardReport).title, result: cut(result ?? "") };
       }
       return { minutesAgo, schedule: topic ?? "", result: cut(result ?? "") };
     });

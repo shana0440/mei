@@ -3,7 +3,7 @@ import { basename, join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { parse } from "smol-toml";
 import { z } from "zod";
-import { loadToml, missingOr, text } from "./board.ts";
+import { attention, loadToml, missingOr, text } from "./board.ts";
 import type { BoardSettings } from "./board.ts";
 import type { CardSummary, ColumnListing } from "./dispatcher.ts";
 import { jobsDir, workersDir } from "./paths.ts";
@@ -45,11 +45,11 @@ export type WorkerListing = WorkerSettings & { holds: CardSummary | null };
 export type WorkerDetails = WorkerListing & { canTake: CardSummary[] };
 
 export function canTake(worker: WorkerSettings, card: CardSummary): boolean {
-  return !worker.paused && card.holder === null && !card.waitingForUser && worker.takesFrom.includes(card.column) && worker.requiresTags.every((tag) => card.tags.includes(tag));
+  return !worker.paused && card.holder === null && worker.takesFrom.includes(card.column) && worker.requiresTags.every((tag) => card.tags.includes(tag));
 }
 
 export function nobodyCanTake(team: Team, card: CardSummary): boolean {
-  return card.holder === null && !card.waitingForUser && !team.workers.some((worker) => canTake(worker, card));
+  return card.holder === null && !team.workers.some((worker) => canTake(worker, card));
 }
 
 export function markCards(team: Team, columns: ColumnListing[]): MarkedColumn[] {
@@ -74,6 +74,7 @@ function columnProblems(board: BoardSettings, takesFrom: string[], path: string)
   return takesFrom.flatMap((name) => {
     const column = board.columns.find((candidate) => candidate.name === name);
     if (!column) return [`${path}: takes_from "${name}" is not a column`];
+    if (column === attention) return [`${path}: takes_from "${name}" is where cards wait for the user; no worker takes from it`];
     if (column.movesTo.length === 1) return [];
     const moves = column.movesTo.join(", ") || "no column";
     return [`${path}: takes_from "${name}" moves to ${moves}; a column workers take from must move to exactly one, where taking a card puts it`];

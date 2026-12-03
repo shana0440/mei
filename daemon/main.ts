@@ -2,7 +2,7 @@ import { EventEmitter, once } from "node:events";
 import { randomUUID } from "node:crypto";
 import { mkdirSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { Board, loadBoard } from "./board.ts";
+import { attention, Board, loadBoard } from "./board.ts";
 import { Dispatcher } from "./dispatcher.ts";
 import { runCommand } from "./client.ts";
 import { loadConfig } from "./config.ts";
@@ -21,7 +21,7 @@ import {
   recoverRunning,
   takingOverScript,
 } from "./inbox.ts";
-import type { BackgroundTask, CardQuestion, InboxEvent } from "./inbox.ts";
+import type { BackgroundTask, CardReport, InboxEvent } from "./inbox.ts";
 import { boardPath, chatSessionsDir, configPath, dbPath, home, logsDir, memoryDir, notebooksDir, socketPath } from "./paths.ts";
 import { run } from "./runner.ts";
 import { maxScriptAttempts } from "./script.ts";
@@ -51,14 +51,17 @@ await runCommand(async () => {
   const db = openDb(dbPath);
   const board = new Board(db, loadBoard(boardPath));
   board.checkFits(board.settings, boardPath);
-  const dispatcher = new Dispatcher(db, board, ({ id, title, sessionId }) => {
-    const question: CardQuestion = {
+  const dispatcher = new Dispatcher(db, board, ({ id, title, column, sessionId }, summary, takenFrom) => {
+    const report: CardReport = {
       cardId: id,
       title,
+      column,
+      summary,
+      waitsForUser: column === attention.name,
+      takenFrom,
       sessionId: (sessionId !== null && findSession(db, sessionId)?.id) || randomUUID(),
-      helpTag: board.settings.helpTag,
     };
-    addEvent(db, { type: "card.question", payload: question }, Date.now());
+    addEvent(db, { type: "card.report", payload: report }, Date.now());
     wake();
   });
   let team: Team;
@@ -78,7 +81,7 @@ await runCommand(async () => {
     onFinished: (event) => {
       const origin = event.type === "task.background" ? (event.payload as BackgroundTask).origin
         : event.type === "task.script" ? (event.payload as ScriptTask).sessionId : undefined;
-      const inSession = ["user.message", "task.background", "task.script", "card.question"].includes(event.type);
+      const inSession = ["user.message", "task.background", "task.script", "card.report"].includes(event.type);
       const sessions = inSession ? [event.sessionId, origin] : [];
       for (const id of new Set(sessions)) {
         if (id && findSession(db, id)) setIdleTimer(db, id, Date.now() + config.idle.afterMinutes * 60_000);
@@ -227,7 +230,7 @@ await runCommand(async () => {
       db.exec("BEGIN");
       try {
         db.exec(`DELETE FROM events WHERE NOT (
-            type IN ('timer.fired', 'task.background', 'task.script', 'card.question') AND status IN ('pending', 'running')
+            type IN ('timer.fired', 'task.background', 'task.script', 'card.report') AND status IN ('pending', 'running')
             OR type = 'timer.fired' AND status = 'done'
           );
           DELETE FROM sessions WHERE id NOT IN (SELECT json_extract(payload, '$.sessionId') FROM events WHERE type = 'task.script');
@@ -258,7 +261,7 @@ await runCommand(async () => {
     card: ({ id }) => ({ card: dispatcher.card(id) }),
     tags: () => {
       const tags = [...dispatcher.listCards().flatMap((card) => card.tags), ...team.workers.flatMap((worker) => worker.requiresTags)];
-      return { tags: [...new Set(tags)].filter((tag) => tag !== board.settings.helpTag).sort() };
+      return { tags: [...new Set(tags)].sort() };
     },
     addCard: ({ card }) => {
       const id = dispatcher.create(card, "user");

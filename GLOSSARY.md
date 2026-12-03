@@ -35,7 +35,7 @@ Information a **Worker** or the user leaves on a **Task** for whoever takes it n
 A user-defined stage in a **Task**'s workflow.
 
 **Tag**:
-A user-defined label on a **Task** that can express readiness, required help or other information used by **Worker** eligibility rules.
+A user-defined label on a **Task** that can express readiness or other information used by **Worker** eligibility rules.
 
 **Claim**:
 A **Worker**'s exclusive responsibility for actively handling a **Task**, lasting until **Release** or safe interruption recovery. A **Task** has at most one active **Claim**, and a **Worker** holds at most one at a time.

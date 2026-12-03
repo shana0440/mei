@@ -134,6 +134,28 @@ const migrations = [
      SELECT card_id, at, actor, json_extract(change, '$.text') FROM card_history
      WHERE json_extract(change, '$.type') = 'commented' ORDER BY id;
    DELETE FROM card_history WHERE json_extract(change, '$.type') = 'commented'`,
+  `DROP VIEW messages;
+   CREATE VIEW messages AS
+     SELECT id AS eventId, session_id AS sessionId, created_at AS at, 'user' AS role,
+            json_extract(payload, '$.text') AS text FROM events WHERE type = 'user.message'
+     UNION ALL
+     SELECT id, COALESCE(json_extract(payload, '$.origin'), json_extract(payload, '$.sessionId'), session_id),
+            finished_at, 'assistant', COALESCE(error, result)
+     FROM events WHERE type IN ('user.message','task.script','task.background','card.question','card.report') AND status IN ('done','failed')`,
+  `UPDATE events SET type = 'card.report', payload = json_set(json_remove(payload, '$.helpTag'),
+     '$.column', (SELECT column_name FROM card_columns WHERE card_id = json_extract(events.payload, '$.cardId')),
+     '$.takenFrom', (SELECT column_name FROM card_columns WHERE card_id = json_extract(events.payload, '$.cardId')),
+     '$.summary', 'A worker commented a question for the user',
+     '$.waitsForUser', json('true'))
+   WHERE type = 'card.question';
+   DROP VIEW messages;
+   CREATE VIEW messages AS
+     SELECT id AS eventId, session_id AS sessionId, created_at AS at, 'user' AS role,
+            json_extract(payload, '$.text') AS text FROM events WHERE type = 'user.message'
+     UNION ALL
+     SELECT id, COALESCE(json_extract(payload, '$.origin'), json_extract(payload, '$.sessionId'), session_id),
+            finished_at, 'assistant', COALESCE(error, result)
+     FROM events WHERE type IN ('user.message','task.script','task.background','card.report') AND status IN ('done','failed')`,
 ];
 
 export function openDb(path: string): DatabaseSync {

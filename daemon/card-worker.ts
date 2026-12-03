@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
+import { attention } from "./board.ts";
 import type { Column } from "./board.ts";
 import type { CardDetails, Claim } from "./dispatcher.ts";
 import type { WorkerSettings } from "./jobs.ts";
@@ -9,7 +10,7 @@ import { run } from "./runner.ts";
 
 export type Interruption = "stop" | "kill";
 export type RunEnd = { error: string; interruption?: Interruption };
-export type Brief = { claim: Claim; helpTag: string; logFile: string; timeoutMinutes: number };
+export type Brief = { claim: Claim; logFile: string; timeoutMinutes: number };
 
 type Run = { controller: AbortController; interruption?: Interruption; ended: Promise<RunEnd> };
 
@@ -29,13 +30,12 @@ export class Worker {
     return this.current !== undefined;
   }
 
-  work(brief: Brief, card: CardDetails, columns: Column[]): Promise<RunEnd> {
-    const allowed = columns.find((column) => column.name === card.column)?.movesTo ?? [];
+  work(brief: Brief, card: CardDetails, columns: Column[], allowed: string[]): Promise<RunEnd> {
     return this.start([
       "Take this card through one turn.",
       `Card with its comments and history (JSON):\n${JSON.stringify(card, null, 2)}`,
       `Board columns and descriptions (JSON):\n${JSON.stringify(columns, null, 2)}`,
-      `You may finish to: ${allowed.join(", ") || "no column; report the problem in a comment"}.`,
+      `You may finish to: ${allowed.join(", ")}.`,
     ].join("\n\n"), brief);
   }
 
@@ -76,7 +76,7 @@ export class Worker {
     await this.current.ended;
   }
 
-  private async runAgent(prompt: string, { claim, helpTag, logFile, timeoutMinutes }: Brief, signal: AbortSignal): Promise<string> {
+  private async runAgent(prompt: string, { claim, logFile, timeoutMinutes }: Brief, signal: AbortSignal): Promise<string> {
     const { name, model, instructions } = this.settings;
     const { cardId } = claim;
     const { error } = await run({
@@ -89,7 +89,7 @@ export class Worker {
       appendSystemPrompt: `You are ${name}, working on card #${cardId}.
 Comment anything the next person needs, such as a worktree path, with mei board comment ${cardId} "...".
 End your turn with mei board finish ${cardId} --to <column> --summary "...", even if you are blocked; the summary tells whoever comes next what you did and what remains.
-To ask the user something, comment the question, tag the card with mei board tag ${cardId} ${helpTag}, and finish to the column the work continues from; the card waits there until the user answers in a comment and removes the tag.
+To ask the user something, or when only the user can unblock the card, finish to ${attention.name} with the question or what they need to decide in the summary; the card comes back with their answer in its comments.
 
 ${instructions}`,
       env: { MEI_HOME: home, [turnVariable]: claim.token },

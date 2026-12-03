@@ -9,39 +9,52 @@ export const text = z.string(missingOr("must be a string"));
 const column = z.strictObject({
   description: text,
   moves_to: z.array(text, { error: "must be a list of column names" }).default([]),
+  notify: z.boolean(missingOr("must be true or false")).default(false),
 }, missingOr("must be written as a table"));
 
+const attentionName = "ATTENTION";
+
 const boardFile = z.strictObject({
-  attention: text,
-  help_tag: text.default("needs-user"),
   max_runs_per_card: z.number().int().positive().default(20),
   corrective_resumes: z.number().int().nonnegative().default(1),
   run_timeout_minutes: z.number().positive().finite().default(120),
   columns: z.record(z.string(), column, missingOr("must be written as [columns.<name>]")),
-}).superRefine(({ attention, columns }, ctx) => {
+}).superRefine(({ columns }, ctx) => {
   const names = Object.keys(columns);
   if (names.length === 0) ctx.addIssue({ code: "custom", path: ["columns"], message: "define at least one column as [columns.<name>]" });
-  if (!names.includes(attention)) ctx.addIssue({ code: "custom", path: ["attention"], message: `"${attention}" is not a column` });
+  if (names.includes(attentionName)) {
+    ctx.addIssue({ code: "custom", path: ["columns", attentionName], message: "is mei's own column for cards waiting on the user; remove it from the board" });
+  }
+  names.push(attentionName);
   for (const [name, { moves_to }] of Object.entries(columns)) {
     for (const target of moves_to.filter((target) => !names.includes(target))) {
       ctx.addIssue({ code: "custom", path: ["columns", name, "moves_to"], message: `"${target}" is not a column` });
     }
   }
-}).transform(({ attention, help_tag, max_runs_per_card, corrective_resumes, run_timeout_minutes, columns }) => ({
-  attention,
-  helpTag: help_tag,
+}).transform(({ max_runs_per_card, corrective_resumes, run_timeout_minutes, columns }) => ({
   maxRunsPerCard: max_runs_per_card,
   correctiveResumes: corrective_resumes,
   runTimeoutMinutes: run_timeout_minutes,
-  columns: Object.entries(columns).map(([name, { description, moves_to }]) => ({
-    name,
-    description,
-    movesTo: moves_to,
-  })),
+  columns: [
+    ...Object.entries(columns).map(([name, { description, moves_to, notify }]): Column => ({
+      name,
+      description,
+      movesTo: moves_to,
+      notify,
+    })),
+    attention,
+  ],
 }));
 
+export type Column = { name: string; description: string; movesTo: string[]; notify: boolean };
 export type BoardSettings = z.output<typeof boardFile>;
-export type Column = BoardSettings["columns"][number];
+
+export const attention: Column = {
+  name: attentionName,
+  description: "A worker needs the user, or its turn went wrong; the user decides what happens next.",
+  movesTo: [],
+  notify: true,
+};
 
 export function loadToml<Schema extends z.ZodType>(path: string, schema: Schema): z.output<Schema> {
   let data: unknown;
@@ -111,10 +124,14 @@ export class Board {
     return { from, to };
   }
 
+  movesFrom(from: string): string[] {
+    return [...new Set([...this.column(from).movesTo, attention.name])];
+  }
+
   checkMove(cardId: number, to: string): Move {
     const from = this.columnOf(cardId);
-    const { movesTo } = this.column(from);
-    if (!movesTo.includes(to)) throw new Error(`#${cardId} can't move from ${from} to ${to}; it can move to ${movesTo.join(", ") || "no other column"}`);
+    const allowed = this.movesFrom(from);
+    if (!allowed.includes(to)) throw new Error(`#${cardId} can't move from ${from} to ${to}; it can move to ${allowed.join(", ")}`);
     return { from, to };
   }
 

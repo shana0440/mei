@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
+import { attention } from "./board.ts";
 import type { Board, Column } from "./board.ts";
 import { Card } from "./card.ts";
 import type { CardContent, NewCard } from "./card.ts";
@@ -11,7 +12,7 @@ import { canTake } from "./jobs.ts";
 import type { Team, WorkerSettings } from "./jobs.ts";
 import { logsDir } from "./paths.ts";
 
-export type CardSummary = { id: number; title: string; column: string; tags: string[]; holder: string | null; waitingForUser: boolean };
+export type CardSummary = { id: number; title: string; column: string; tags: string[]; holder: string | null };
 export type CardDetails = CardContent & CardSummary;
 export type ColumnListing = Column & { cards: CardSummary[] };
 export type CardRequest = NewCard & { column?: string };
@@ -34,6 +35,14 @@ const selectClaim = `SELECT id, card_id AS cardId, worker, session_id AS session
 
 type NextRun = (brief: Brief) => Promise<RunEnd>;
 
+type Report = (card: CardDetails, summary: string, takenFrom: string) => void;
+
+function takenFrom({ column, history }: CardDetails): string {
+  const claimed = history.findLastIndex(({ change }) => change.type === "claimed");
+  const taken = history.slice(claimed).map(({ change }) => change).find((change) => change.type === "moved");
+  return taken?.from ?? column;
+}
+
 function logStillHeld(claim: Claim) {
   return (error: Error) => console.error(`Worker ${claim.worker} on #${claim.cardId}: ${error.message}; the card stays held`);
 }
@@ -44,12 +53,12 @@ export class Dispatcher {
   private readonly workers = new Map<string, Worker>();
   private readonly recovering = new Map<string, Promise<void>>();
   private readonly removed = new Set<string>();
-  private readonly ask: (card: CardDetails) => void;
+  private readonly report: Report;
 
-  constructor(db: DatabaseSync, board: Board, ask: (card: CardDetails) => void) {
+  constructor(db: DatabaseSync, board: Board, report: Report) {
     this.db = db;
     this.board = board;
-    this.ask = ask;
+    this.report = report;
   }
 
   listCards(): CardSummary[] {
@@ -134,7 +143,9 @@ export class Dispatcher {
       if (worker.running || holders.has(name) || this.recovering.has(name) || this.removed.has(name)) continue;
       try {
         const claim = this.claim(worker.settings);
-        if (claim) this.supervise(worker, claim, (brief) => worker.work(brief, this.card(claim.cardId), this.board.settings.columns));
+        if (!claim) continue;
+        const card = this.card(claim.cardId);
+        this.supervise(worker, claim, (brief) => worker.work(brief, card, this.board.settings.columns, this.board.movesFrom(card.column)));
       } catch (error) {
         console.error(`Could not start ${name}: ${(error as Error).message}`);
       }
@@ -179,7 +190,6 @@ export class Dispatcher {
       const runId = this.startRun(claim);
       const { error, interruption } = await next({
         claim,
-        helpTag: limits.helpTag,
         logFile: join(logsDir, `worker-${runId}.jsonl`),
         timeoutMinutes: limits.runTimeoutMinutes,
       });
@@ -247,32 +257,38 @@ export class Dispatcher {
   }
 
   private release(claim: Claim): boolean {
-    const released = inTransaction(this.db, () => {
+    const summary = inTransaction(this.db, () => {
       const { handoffTo, handoffSummary } = this.activeClaim(claim.token);
-      if (handoffTo === null || handoffSummary === null) return false;
+      if (handoffTo === null || handoffSummary === null) return undefined;
       this.checkHandoff(claim.cardId, handoffTo, handoffSummary);
       const { from, to } = this.board.move(claim.cardId, handoffTo);
       Card.find(this.db, claim.cardId).handOff(claim.worker, from, to, handoffSummary);
       this.end(claim);
-      return true;
+      return handoffSummary;
     });
-    if (!released) return false;
+    if (summary === undefined) return false;
     this.dropIfRemoved(claim.worker);
-    const card = this.card(claim.cardId);
-    if (card.waitingForUser) this.ask(card);
+    this.notify(claim.cardId, `${claim.worker}: ${summary}`);
     return true;
   }
 
   private sendToAttention(claim: Claim, reason: string): void {
+    const summary = `${claim.worker}'s turn ended: ${reason}`;
     inTransaction(this.db, () => {
       this.activeClaim(claim.token);
       const card = Card.find(this.db, claim.cardId);
-      card.comment("mei", `${claim.worker}'s turn ended: ${reason}`);
-      const move = this.board.put(card.id, this.board.settings.attention);
+      card.comment("mei", summary);
+      const move = this.board.put(card.id, attention.name);
       if (move) card.record("mei", { type: "moved", ...move });
       this.end(claim);
     });
     this.dropIfRemoved(claim.worker);
+    this.notify(claim.cardId, summary);
+  }
+
+  private notify(cardId: number, summary: string): void {
+    const card = this.card(cardId);
+    if (this.board.column(card.column).notify) this.report(card, summary, takenFrom(card));
   }
 
   private dropIfRemoved(name: string): void {
@@ -323,8 +339,7 @@ export class Dispatcher {
   private summary(cardId: number): CardSummary {
     const card = Card.find(this.db, cardId);
     const { tags } = card;
-    const waitingForUser = tags.includes(this.board.settings.helpTag);
-    return { id: card.id, title: card.title, column: this.board.columnOf(card.id), tags, holder: this.holderOf(card.id), waitingForUser };
+    return { id: card.id, title: card.title, column: this.board.columnOf(card.id), tags, holder: this.holderOf(card.id) };
   }
 
   private end(claim: Claim): void {

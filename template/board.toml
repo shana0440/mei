@@ -1,10 +1,10 @@
 # The task board. Each [columns.<name>] is a stage a card can be in, in the
 # order mei board shows them. Workers move a card only to a column listed in
 # moves_to; you can move a card to any column unless a worker holds it.
+# Set notify = true on a column to have mei listen report each card a worker
+# finishes into it.
 # Run mei reload after editing; an invalid board is rejected and the old one kept.
 
-attention = "ATTENTION"        # mei puts cards here when a worker's turn went wrong
-help_tag = "needs-user"        # a worker tags its card with this to ask the user; no worker takes it until it is removed
 max_runs_per_card = 20         # total runs across all workers and turns on a card
 corrective_resumes = 1         # chances to finish after a run ends without a valid finish
 run_timeout_minutes = 120     # stop each run after this long
@@ -16,9 +16,6 @@ moves_to = ["DOING"]
 [columns.DOING]
 description = "A worker is working on this card."
 moves_to = ["TODO", "DONE"]
-
-[columns.ATTENTION]
-description = "A worker's turn went wrong; the user decides what happens next."
 
 [columns.DONE]
 description = "Finished."
