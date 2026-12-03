@@ -51,13 +51,14 @@ await runCommand(async () => {
   const db = openDb(dbPath);
   const board = new Board(db, loadBoard(boardPath));
   board.checkFits(board.settings, boardPath);
-  const dispatcher = new Dispatcher(db, board, ({ id, title, column, sessionId }, summary) => {
+  const dispatcher = new Dispatcher(db, board, ({ id, title, column, sessionId }, summary, takenFrom) => {
     const report: CardReport = {
       cardId: id,
       title,
       column,
       summary,
       waitsForUser: column === board.settings.attention,
+      takenFrom,
       sessionId: (sessionId !== null && findSession(db, sessionId)?.id) || randomUUID(),
     };
     addEvent(db, { type: "card.report", payload: report }, Date.now());

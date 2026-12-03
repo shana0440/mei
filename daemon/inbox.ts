@@ -5,7 +5,7 @@ import type { ScriptTask } from "./script.ts";
 export type Step = "command" | "script" | "agent" | "background" | "voice";
 
 export type BackgroundTask = { origin?: string; text: string; say: boolean; role: string; folder: string };
-export type CardReport = { cardId: number; title: string; column: string; summary: string; waitsForUser: boolean; sessionId: string };
+export type CardReport = { cardId: number; title: string; column: string; summary: string; waitsForUser: boolean; takenFrom: string; sessionId: string };
 
 export type InboxEvent = {
   id: number;

@@ -143,8 +143,8 @@ const migrations = [
             finished_at, 'assistant', COALESCE(error, result)
      FROM events WHERE type IN ('user.message','task.script','task.background','card.question','card.report') AND status IN ('done','failed')`,
   `UPDATE events SET type = 'card.report', payload = json_set(json_remove(payload, '$.helpTag'),
-     '$.column', COALESCE(json_extract(payload, '$.column'),
-       (SELECT column_name FROM card_columns WHERE card_id = json_extract(events.payload, '$.cardId'))),
+     '$.column', (SELECT column_name FROM card_columns WHERE card_id = json_extract(events.payload, '$.cardId')),
+     '$.takenFrom', (SELECT column_name FROM card_columns WHERE card_id = json_extract(events.payload, '$.cardId')),
      '$.summary', 'A worker commented a question for the user',
      '$.waitsForUser', json('true'))
    WHERE type = 'card.question';

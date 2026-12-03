@@ -34,7 +34,13 @@ const selectClaim = `SELECT id, card_id AS cardId, worker, session_id AS session
 
 type NextRun = (brief: Brief) => Promise<RunEnd>;
 
-type Report = (card: CardDetails, summary: string) => void;
+type Report = (card: CardDetails, summary: string, takenFrom: string) => void;
+
+function takenFrom({ column, history }: CardDetails): string {
+  const claimed = history.findLastIndex(({ change }) => change.type === "claimed");
+  const taken = history.slice(claimed).map(({ change }) => change).find((change) => change.type === "moved");
+  return taken?.from ?? column;
+}
 
 function logStillHeld(claim: Claim) {
   return (error: Error) => console.error(`Worker ${claim.worker} on #${claim.cardId}: ${error.message}; the card stays held`);
@@ -263,7 +269,7 @@ export class Dispatcher {
     if (summary === undefined) return false;
     this.dropIfRemoved(claim.worker);
     const card = this.card(claim.cardId);
-    if (card.column === this.board.settings.attention || this.board.column(card.column).notify) this.report(card, `${claim.worker}: ${summary}`);
+    if (card.column === this.board.settings.attention || this.board.column(card.column).notify) this.report(card, `${claim.worker}: ${summary}`, takenFrom(card));
     return true;
   }
 
@@ -278,7 +284,8 @@ export class Dispatcher {
       this.end(claim);
     });
     this.dropIfRemoved(claim.worker);
-    this.report(this.card(claim.cardId), summary);
+    const card = this.card(claim.cardId);
+    this.report(card, summary, takenFrom(card));
   }
 
   private dropIfRemoved(name: string): void {

@@ -226,9 +226,9 @@ const agentWorkByType: Record<string, Work | undefined> = {
     });
   },
   "card.report": (event, deps, signal) => {
-    const { cardId, title, column, summary, waitsForUser, sessionId } = event.payload as CardReport;
+    const { cardId, title, column, summary, waitsForUser, takenFrom, sessionId } = event.payload as CardReport;
     const decide = waitsForUser
-      ? ` The card waits in ${column} until the user decides what happens next, so ask them what they need to answer or decide. When they answer, put it on the card as ${boardSkillPath} says.`
+      ? ` The card waits in ${column} until the user decides what happens next, so ask them what they need to answer or decide. When they answer, put it on the card and move the card back to ${takenFrom}, where the last worker took it from, as ${boardSkillPath} says.`
       : "";
     return resumeSession(event, deps, signal, {
       sessionId,
