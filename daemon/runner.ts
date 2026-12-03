@@ -9,7 +9,7 @@ export type RunOptions = {
   sessionId?: string;
   sessionDir?: string;
   model?: string;
-  tools?: boolean;
+  tools?: false | string[];
   contextFiles?: boolean;
   appendSystemPrompt?: string;
   logFile?: string;
@@ -67,6 +67,7 @@ function runArgs(options: RunOptions, cwd: string): string[] {
     ...sessionArgs(options),
     ...(options.model ? ["--model", options.model] : []),
     ...(options.tools === false ? ["--no-tools"] : []),
+    ...(options.tools ? ["--tools", options.tools.join(",")] : []),
     ...(options.contextFiles === false ? ["--no-context-files"] : []),
     ...(appendSystemPrompt ? ["--append-system-prompt", appendSystemPrompt] : []),
     "--",
