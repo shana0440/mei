@@ -13,4 +13,5 @@ A job defines reusable work. Workers remember nothing between cards: each turn r
 4. Use settings to choose the model of the role whose use fits the work, or the model the user names. It also supplies existing job definitions.
 5. Write instructions covering how to work, where to find files, what to comment (worktree paths, PR links), and what belongs in the handoff. Leave destination choice to the board's column descriptions, which workers see.
 6. Use save_team to save the job. Its typed schema supplies the settings; validation precedes saving and application. Explicitly replace an existing job only after inspecting it; supply the complete revised definition. Workers use changes on their next card.
-7. Tell the user what you saved and which cards its workers could take. A job does nothing without a worker: offer to add one using the add-worker skill.
+7. Open the saved `jobs/<name>.toml` in mei's home. Rewrite every string that contains `\n` as a `"""` multi-line string with real line breaks, as in `jobs/developer.toml`. No `\n` may remain. Then use reload and check the job with settings.
+8. Tell the user what you saved and which cards its workers could take. A job does nothing without a worker: offer to add one using the add-worker skill.
