@@ -56,10 +56,14 @@ function printCard(card: CardDetails): void {
   console.log(`#${card.id}  ${card.title}`);
   const facts = [`column ${card.column}`, card.tags.length ? `tags ${card.tags.join(", ")}` : "", card.holder ? `held by ${card.holder}` : ""];
   console.log(facts.filter(Boolean).join("  ·  "));
+  if (card.sessionId) console.log(`added in session ${card.sessionId}`);
   if (card.description) console.log(`\n${card.description}`);
   console.log("\nComments:");
   if (card.comments.length === 0) console.log("none");
   for (const { at, author, text } of card.comments) console.log(`${new Date(at).toLocaleString()}  ${author}\n${text.replace(/^/gm, "    ")}`);
+  console.log("\nWorker sessions:");
+  if (card.turns.length === 0) console.log("none");
+  for (const { worker, sessionId } of card.turns) console.log(`${worker}  ${sessionId}`);
   console.log("\nHistory:");
   for (const { at, actor, change } of card.history) console.log(`${new Date(at).toLocaleString()}  ${actor}  ${changed(change)}`);
 }
