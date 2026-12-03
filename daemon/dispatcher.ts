@@ -5,7 +5,7 @@ import type { Board, Column } from "./board.ts";
 import { Card } from "./card.ts";
 import type { CardContent, NewCard } from "./card.ts";
 import { stopLeftovers, Worker } from "./card-worker.ts";
-import type { Interruption } from "./card-worker.ts";
+import type { Brief, Interruption, RunEnd } from "./card-worker.ts";
 import { inTransaction } from "./db.ts";
 import { canTake } from "./jobs.ts";
 import type { Team } from "./jobs.ts";
@@ -32,12 +32,7 @@ export type Claim = {
 const selectClaim = `SELECT id, card_id AS cardId, worker, session_id AS sessionId, token,
   handoff_to AS handoffTo, handoff_summary AS handoffSummary FROM claims`;
 
-const prompts = {
-  work: "Take this card through one turn.",
-  continue: "mei restarted and stopped your run on this card. Continue the card where you left off.",
-  stopped: "The user stopped your run on this card. Comment what you did and what remains, then finish this card now with mei board finish.",
-  finishNow: (failure: string) => `${failure}. Finish this card now with mei board finish.`,
-};
+type NextRun = (brief: Brief) => Promise<RunEnd>;
 
 function logStillHeld(claim: Claim) {
   return (error: Error) => console.error(`Worker ${claim.worker} on #${claim.cardId}: ${error.message}; the card stays held`);
@@ -117,7 +112,7 @@ export class Dispatcher {
     if (worker.running) throw new Error(`${name} is already running`);
     if (worker.settings.paused) throw new Error(`${name} is paused; run mei worker resume ${name} first`);
     const claim = this.claim(name, (card) => canTake(worker.settings, card));
-    this.supervise(worker, claim, prompts.work);
+    this.supervise(worker, claim, (brief) => worker.work(brief));
     return claim;
   }
 
@@ -150,13 +145,13 @@ export class Dispatcher {
     });
   }
 
-  private supervise(worker: Worker, claim: Claim, prompt: string): void {
-    void this.superviseRuns(worker, claim, prompt).catch(logStillHeld(claim));
+  private supervise(worker: Worker, claim: Claim, first: NextRun): void {
+    void this.superviseRuns(worker, claim, first).catch(logStillHeld(claim));
   }
 
-  private async superviseRuns(worker: Worker, claim: Claim, firstPrompt: string): Promise<void> {
+  private async superviseRuns(worker: Worker, claim: Claim, first: NextRun): Promise<void> {
     const limits = this.board.settings;
-    let prompt = firstPrompt;
+    let next = first;
     let failure: string | undefined;
     let resumesLeft = limits.correctiveResumes;
     for (;;) {
@@ -166,7 +161,7 @@ export class Dispatcher {
       }
       const runId = this.startRun(claim);
       const { columns, waitingForUser } = this.board.settings;
-      const { error, interruption } = await worker.work(prompt, {
+      const { error, interruption } = await next({
         claim,
         card: this.card(claim.cardId),
         columns,
@@ -187,13 +182,14 @@ export class Dispatcher {
       }
       this.failRun(runId, failure);
       if (interruption === "stop") {
-        prompt = prompts.stopped;
+        next = (brief) => worker.stopped(brief);
         resumesLeft = 0;
         continue;
       }
       if (resumesLeft === 0) break;
       resumesLeft--;
-      prompt = prompts.finishNow(failure);
+      const reason = failure;
+      next = (brief) => worker.finishNow(brief, reason);
     }
     this.sendToAttention(claim, failure);
   }
@@ -206,15 +202,15 @@ export class Dispatcher {
       console.error(`#${claim.cardId}: ${problem}`);
       return;
     }
-    let prompt = prompts.continue;
+    let rejected: string | undefined;
     try {
       if (this.release(claim)) return;
     } catch (invalid) {
-      prompt = prompts.finishNow(`The finish you recorded before mei restarted is no longer valid: ${(invalid as Error).message}`);
+      rejected = `The finish you recorded before mei restarted is no longer valid: ${(invalid as Error).message}`;
     }
     const worker = this.workers.get(claim.worker);
-    if (worker) this.supervise(worker, claim, prompt);
-    else this.sendToAttention(claim, `mei restarted and ${claim.worker} is no longer a worker`);
+    if (!worker) return this.sendToAttention(claim, `mei restarted and ${claim.worker} is no longer a worker`);
+    this.supervise(worker, claim, (brief) => (rejected ? worker.finishNow(brief, rejected) : worker.continue(brief)));
   }
 
   private claim(worker: string, canTake: (card: CardSummary) => boolean): Claim {

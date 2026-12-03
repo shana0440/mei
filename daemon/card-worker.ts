@@ -29,7 +29,23 @@ export class Worker {
     return this.current !== undefined;
   }
 
-  work(prompt: string, brief: Brief): Promise<RunEnd> {
+  work(brief: Brief): Promise<RunEnd> {
+    return this.start("Take this card through one turn.", brief);
+  }
+
+  continue(brief: Brief): Promise<RunEnd> {
+    return this.start("mei restarted and stopped your run on this card. Continue the card where you left off.", brief);
+  }
+
+  stopped(brief: Brief): Promise<RunEnd> {
+    return this.start("The user stopped your run on this card. Comment what you did and what remains, then finish this card now with mei board finish.", brief);
+  }
+
+  finishNow(brief: Brief, reason: string): Promise<RunEnd> {
+    return this.start(`${reason}. Finish this card now with mei board finish.`, brief);
+  }
+
+  private start(prompt: string, brief: Brief): Promise<RunEnd> {
     if (this.current) throw new Error(`${this.settings.name} is already running`);
     const controller = new AbortController();
     const current: Run = {
