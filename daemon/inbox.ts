@@ -6,7 +6,7 @@ export type Step = "command" | "script" | "agent" | "background" | "voice";
 
 export type BackgroundTask = { origin?: string; text: string; say: boolean; role: string; folder: string };
 export type CardQuestion = { cardId: number; title: string; column: string; sessionId: string; helpTag: string };
-export type CardReport = { cardId: number; title: string; column: string; summary: string };
+export type CardReport = { cardId: number; title: string; column: string; summary: string; waitsForUser: boolean; sessionId: string };
 
 export type InboxEvent = {
   id: number;
@@ -35,7 +35,7 @@ export function stepsOf({ type, payload }: Pick<InboxEvent, "type" | "payload">)
   if (type === "task.background") return (payload as BackgroundTask).say ? ["voice"] : ["background", "voice"];
   if (type === "task.script") return ["script", "agent", "voice"];
   if (type === "card.question") return ["agent", "voice"];
-  if (type === "card.report") return ["voice"];
+  if (type === "card.report") return ["agent", "voice"];
   const job = payload as ScheduledJob;
   return [
     ...("command" in job ? (["command"] as const) : []),

@@ -51,20 +51,28 @@ await runCommand(async () => {
   const db = openDb(dbPath);
   const board = new Board(db, loadBoard(boardPath));
   board.checkFits(board.settings, boardPath);
+  const conversationOf = (sessionId: string | null) => (sessionId !== null && findSession(db, sessionId)?.id) || randomUUID();
   const dispatcher = new Dispatcher(db, board, {
     ask: ({ id, title, column, sessionId }) => {
       const question: CardQuestion = {
         cardId: id,
         title,
         column,
-        sessionId: (sessionId !== null && findSession(db, sessionId)?.id) || randomUUID(),
+        sessionId: conversationOf(sessionId),
         helpTag: board.settings.helpTag,
       };
       addEvent(db, { type: "card.question", payload: question }, Date.now());
       wake();
     },
-    report: ({ id, title, column }, summary) => {
-      const report: CardReport = { cardId: id, title, column, summary };
+    report: ({ id, title, column, sessionId }, summary) => {
+      const report: CardReport = {
+        cardId: id,
+        title,
+        column,
+        summary,
+        waitsForUser: column === board.settings.attention,
+        sessionId: conversationOf(sessionId),
+      };
       addEvent(db, { type: "card.report", payload: report }, Date.now());
       wake();
     },
@@ -86,7 +94,7 @@ await runCommand(async () => {
     onFinished: (event) => {
       const origin = event.type === "task.background" ? (event.payload as BackgroundTask).origin
         : event.type === "task.script" ? (event.payload as ScriptTask).sessionId : undefined;
-      const inSession = ["user.message", "task.background", "task.script", "card.question"].includes(event.type);
+      const inSession = ["user.message", "task.background", "task.script", "card.question", "card.report"].includes(event.type);
       const sessions = inSession ? [event.sessionId, origin] : [];
       for (const id of new Set(sessions)) {
         if (id && findSession(db, id)) setIdleTimer(db, id, Date.now() + config.idle.afterMinutes * 60_000);

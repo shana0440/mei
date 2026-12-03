@@ -35,7 +35,7 @@ export function findSession(db: DatabaseSync, id: string): Session | undefined {
     .prepare(
       `SELECT id, topic, role, folder, context, summary,
          (SELECT COALESCE(MAX(finished_at), 0) FROM events
-          WHERE session_id = sessions.id AND type IN ('user.message', 'task.background', 'task.script', 'card.question')) AS lastActiveAt
+          WHERE session_id = sessions.id AND type IN ('user.message', 'task.background', 'task.script', 'card.question', 'card.report')) AS lastActiveAt
        FROM sessions WHERE id = ?`,
     )
     .get(id) as Session | undefined;
@@ -48,7 +48,7 @@ export function recentMessages(db: DatabaseSync, limit: number): RecentMessage[]
          COALESCE(json_extract(events.payload, '$.text'), json_extract(events.payload, '$.command'), json_extract(events.payload, '$.title')) AS message,
          COALESCE(events.error, events.result, events.handoff) AS reply
        FROM events JOIN sessions ON sessions.id = events.session_id
-       WHERE events.type IN ('user.message', 'task.background', 'task.script', 'card.question') AND events.status IN ('done', 'failed')
+       WHERE events.type IN ('user.message', 'task.background', 'task.script', 'card.question', 'card.report') AND events.status IN ('done', 'failed')
        ORDER BY events.id DESC LIMIT ?`,
     )
     .all(limit) as RecentMessage[];

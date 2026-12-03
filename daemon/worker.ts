@@ -171,18 +171,10 @@ const work: Record<Step, Work> = {
     return { output: response, sessionId, topic: `${topic} · ${role.name}` };
   },
   voice: async (event, deps) => {
-    return { output: await voice(deps, { about: aboutOf(event), answer: answerOf(event), logFile: logFileOf(event) }) };
+    const answer = event.handoff ?? (event.payload as BackgroundTask).text;
+    return { output: await voice(deps, { about: aboutOf(event), answer, logFile: logFileOf(event) }) };
   },
 };
-
-function answerOf({ type, payload, handoff }: InboxEvent): string {
-  if (handoff !== null) return handoff;
-  if (type === "card.report") {
-    const { cardId, title, column, summary } = payload as CardReport;
-    return `Card #${cardId} "${title}" is in ${column}.\n\n${summary}`;
-  }
-  return (payload as BackgroundTask).text;
-}
 
 function aboutOf({ type, payload, runAt }: InboxEvent): About {
   if (type === "user.message") return { message: (payload as { text: string }).text };
@@ -240,6 +232,17 @@ const agentWorkByType: Record<string, Work | undefined> = {
       sessionId,
       newTopic: title,
       prompt: `A worker on card #${cardId} "${title}" on the task board needs the user's answer, and the card waits until it has one. Run \`mei board show ${cardId}\` for the question and what led to it, then ask the user, with what they need to answer and the card's number. When they answer, put the answer on the card and remove its ${helpTag} tag as ${boardSkillPath} says.`,
+    });
+  },
+  "card.report": (event, deps, signal) => {
+    const { cardId, title, column, summary, waitsForUser, sessionId } = event.payload as CardReport;
+    const decide = waitsForUser
+      ? ` The card waits in ${column} until the user decides what happens next, so ask them what they need to answer or decide. When they answer, put it on the card as ${boardSkillPath} says.`
+      : "";
+    return resumeSession(event, deps, signal, {
+      sessionId,
+      newTopic: title,
+      prompt: `Card #${cardId} "${title}" on the task board moved to ${column}: ${summary}\n\nRun \`mei board show ${cardId}\` for its comments and history, then tell the user what happened, with the card's number.${decide}`,
     });
   },
   "timer.fired": async (event, deps) => {

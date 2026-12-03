@@ -30,7 +30,7 @@ function task(about: About): string {
     return `A script started earlier for the user ended, and the agent that started it checked how it went; "script" is the command. ${asAside}`;
   }
   if ("column" in about) {
-    return `A card on the user's task board reached a column they want to hear about; "card" is its title and "column" the column. ${asAside}`;
+    return `A card on the user's task board reached a column they want to hear about, and the agent that added it wrote this report; "card" is its title and "column" the column. ${asAside}`;
   }
   if ("card" in about) {
     return `A worker on a card the user put on the task board needs their answer, and this asks for it; "card" is the card's title. ${asAside}`;
