@@ -65,7 +65,6 @@ function runArgs(options: RunOptions, cwd: string): string[] {
   return [
     "--mode",
     "json",
-    "--no-notify",
     ...(options.meiTools ? ["--extension", join(import.meta.dirname, "mcp-extension.ts")] : ["--no-mcp"]),
     ...sessionArgs(options),
     ...(options.model ? ["--model", options.model] : []),
