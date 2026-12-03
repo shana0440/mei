@@ -77,7 +77,7 @@ export class Worker {
   }
 
   private async runAgent(prompt: string, { claim, waitingForUser, logFile, timeoutMinutes }: Brief, signal: AbortSignal): Promise<string> {
-    const { name, job, model, instructions } = this.settings;
+    const { name, model, instructions } = this.settings;
     const { cardId } = claim;
     const { error } = await run({
       prompt,
@@ -86,7 +86,7 @@ export class Worker {
       sessionDir: workerSessionsDir,
       model,
       contextFiles: false,
-      appendSystemPrompt: `You are ${name}, doing the ${job} job on card #${cardId}.
+      appendSystemPrompt: `You are ${name}, working on card #${cardId}.
 Comment anything the next person needs, such as a worktree path, with mei board comment ${cardId} "...".
 End your turn with mei board finish ${cardId} --to <column> --summary "...", even if you are blocked; the summary tells whoever comes next what you did and what remains. To ask the user something, comment the question and finish to ${waitingForUser}.
 
