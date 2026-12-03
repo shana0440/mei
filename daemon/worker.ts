@@ -17,13 +17,12 @@ import {
   stepAfter,
   waitingAt,
 } from "./inbox.ts";
-import type { BackgroundTask, CardReport, InboxEvent, Step, StepOutput } from "./inbox.ts";
+import type { EventOf, EventType, InboxEvent, Step, StepOutput } from "./inbox.ts";
 import { commitMemory } from "./memory.ts";
 import { backgroundSkillPath, boardSkillPath, chatSessionsDir, dreamPromptPath, home, logsDir, summarizePromptPath } from "./paths.ts";
 import { fillPrompt } from "./prompts.ts";
 import { contextFor, findRole, firstWords, route } from "./router.ts";
 import { describeEnd, maxScriptAttempts, runScript, scriptFiles, watchScript } from "./script.ts";
-import type { ScriptTask } from "./script.ts";
 import type { run } from "./runner.ts";
 import {
   conversation,
@@ -49,9 +48,13 @@ export type Deps = {
 
 export type Worker = { wake: () => void; cancel: (eventId: number) => void };
 
-type Work = (event: InboxEvent, deps: Deps, signal: AbortSignal) => Promise<StepOutput>;
-type CommandJob = Extract<ScheduledJob, { command: string }>;
-type PromptJob = Extract<ScheduledJob, { prompt: string }>;
+type Work<Event = InboxEvent> = (event: Event, deps: Deps, signal: AbortSignal) => Promise<StepOutput>;
+type AgentEventType = Exclude<EventType, "task.background">;
+type AgentWork = { [T in AgentEventType]: Work<EventOf<T>> };
+
+function noStep(event: InboxEvent, step: Step): Error {
+  return new Error(`Event #${event.id} (${event.type}) has no ${step} step`);
+}
 
 const watchHint = `Never leave a process running when your turn ends. Start a script that runs longer than a few minutes with \`mei background watch\` as ${backgroundSkillPath} says: mei watches it and wakes you with how it ended.`;
 
@@ -134,22 +137,24 @@ async function performStep(deps: Deps, event: InboxEvent, running: Map<number, A
 
 const work: Record<Step, Work> = {
   command: async (event, deps) => {
-    const job = event.payload as CommandJob;
+    if (event.type !== "timer.fired" || !("command" in event.payload)) throw noStep(event, "command");
+    const job = event.payload;
     const output = await runScript({ ...job, env: { MEI_LAST_RUN: lastRunText(deps.db, job) }, logFile: logFileOf(event) });
     return { output, topic: job.name };
   },
   script: async (event, _deps, signal) => {
     const files = scriptFiles(event.id);
-    const status = await watchScript(event.payload as ScriptTask, files, signal);
+    if (event.type !== "task.script") throw noStep(event, "script");
+    const status = await watchScript(event.payload, files, signal);
     return { output: describeEnd(status, Date.now() - (event.startedAt ?? Date.now()), files) };
   },
   agent: (event, deps, signal) => {
-    const agentWork = agentWorkByType[event.type];
-    if (!agentWork) throw new Error(`No handler for event type "${event.type}"`);
-    return agentWork(event, deps, signal);
+    if (event.type === "task.background") throw noStep(event, "agent");
+    return workAsAgent(event, deps, signal);
   },
   background: async (event, deps, signal) => {
-    const { text, role: roleName, folder } = event.payload as BackgroundTask;
+    if (event.type !== "task.background") throw noStep(event, "background");
+    const { text, role: roleName, folder } = event.payload;
     const role = findRole(deps.config, roleName);
     const sessionId = randomUUID();
     keepSession(deps.db, event.id, { sessionId });
@@ -171,24 +176,31 @@ const work: Record<Step, Work> = {
     return { output: response, sessionId, topic: `${topic} · ${role.name}` };
   },
   voice: async (event, deps) => {
-    const answer = event.handoff ?? (event.payload as BackgroundTask).text;
+    const answer = event.handoff ?? (event.type === "task.background" ? event.payload.text : null);
+    if (answer === null) throw noStep(event, "voice");
     return { output: await voice(deps, { about: aboutOf(event), answer, logFile: logFileOf(event) }) };
   },
 };
 
-function aboutOf({ type, payload, runAt }: InboxEvent): About {
-  if (type === "user.message") return { message: (payload as { text: string }).text };
-  if (type === "timer.fired") return { schedule: (payload as ScheduledJob).name };
-  if (type === "task.script") return { script: (payload as ScriptTask).command };
-  if (type === "card.report") return { card: (payload as CardReport).title, column: (payload as CardReport).column };
-  const { text, say } = payload as BackgroundTask;
+function aboutOf(event: InboxEvent): About {
+  if (event.type === "user.message") return { message: event.payload.text };
+  if (event.type === "timer.fired") return { schedule: event.payload.name };
+  if (event.type === "task.script") return { script: event.payload.command };
+  if (event.type === "card.report") return { card: event.payload.title, column: event.payload.column };
+  if (event.type !== "task.background") throw noStep(event, "voice");
+  const { text, say } = event.payload;
   if (!say) return { task: text };
-  return { reminder: true, minutesLate: Math.max(0, Math.round((Date.now() - (runAt ?? Date.now())) / 60_000)) };
+  return { reminder: true, minutesLate: Math.max(0, Math.round((Date.now() - (event.runAt ?? Date.now())) / 60_000)) };
 }
 
-const agentWorkByType: Record<string, Work | undefined> = {
+function workAsAgent<T extends AgentEventType>(event: EventOf<T>, deps: Deps, signal: AbortSignal): Promise<StepOutput> {
+  const agentWork: AgentWork[T] = agentWorkByType[event.type];
+  return agentWork(event, deps, signal);
+}
+
+const agentWorkByType: AgentWork = {
   "user.message": async (event, deps) => {
-    const { text } = event.payload as { text: string };
+    const { text } = event.payload;
     const logFile = logFileOf(event);
     const onLine = (line: string) => deps.onLine(event.id, line);
 
@@ -213,7 +225,7 @@ const agentWorkByType: Record<string, Work | undefined> = {
     return { output: response, sessionId, topic: `${topic} · ${role.name}` };
   },
   "task.script": (event, deps, signal) => {
-    const { command, folder, sessionId, attempt } = event.payload as ScriptTask;
+    const { command, folder, sessionId, attempt } = event.payload;
     const next =
       attempt < maxScriptAttempts
         ? `If it did not, find out why, fix it, and start it again with \`mei background watch\`, never in the foreground, which mei allows ${maxScriptAttempts - attempt} more times.`
@@ -226,7 +238,7 @@ const agentWorkByType: Record<string, Work | undefined> = {
     });
   },
   "card.report": (event, deps, signal) => {
-    const { cardId, title, column, summary, waitsForUser, takenFrom, sessionId } = event.payload as CardReport;
+    const { cardId, title, column, summary, waitsForUser, takenFrom, sessionId } = event.payload;
     const decide = waitsForUser
       ? ` The card waits in ${column} until the user decides what happens next, so ask them what they need to answer or decide. When they answer, put it on the card and move the card back to ${takenFrom}, where the last worker took it from, as ${boardSkillPath} says.`
       : "";
@@ -237,7 +249,8 @@ const agentWorkByType: Record<string, Work | undefined> = {
     });
   },
   "timer.fired": async (event, deps) => {
-    const job = event.payload as PromptJob;
+    const job = event.payload;
+    if (!("prompt" in job)) throw noStep(event, "agent");
     const output = event.handoff;
     const { ok, response, error } = await deps.run({
       prompt: fillPrompt(readFileSync(join(home, job.prompt), "utf8"), {
@@ -253,7 +266,7 @@ const agentWorkByType: Record<string, Work | undefined> = {
     return { output: response, topic: job.name };
   },
   "session.idle": async (event, deps) => {
-    const { sessionId } = event.payload as { sessionId: string };
+    const { sessionId } = event.payload;
     const transcript = readdirSync(chatSessionsDir).find((file) => file.endsWith(`${sessionId}.jsonl`));
     if (!transcript) throw new Error(`No transcript for session ${sessionId} in ${chatSessionsDir}`);
     const { ok, response, error } = await deps.run({
