@@ -119,7 +119,7 @@ export function startTurns(dispatcher: Dispatcher, board: Board, currentTeam: ()
       .catch(logStillHeld(claim))
       .finally(() => running.delete(claim.worker));
   };
-  const workerToContinue = async (claim: Claim): Promise<Worker | undefined> => {
+  const continuation = async (claim: Claim): Promise<{ settings: Worker; opening: string } | undefined> => {
     const left = await stopLeftovers(claim.token);
     if (left.length > 0) {
       const problem = `mei restarted while ${claim.worker} was working on this card and could not stop the old run (process ${left.join(", ")}). The card stays held; stop those processes, then run mei reload to resume ${claim.worker}.`;
@@ -127,12 +127,16 @@ export function startTurns(dispatcher: Dispatcher, board: Board, currentTeam: ()
       console.error(`#${claim.cardId}: ${problem}`);
       return undefined;
     }
+    let opening = openings.continue;
     try {
       if (dispatcher.release(claim)) return undefined;
-    } catch {}
+    } catch (invalid) {
+      opening = finishNow(`The finish you recorded before mei restarted is no longer valid: ${(invalid as Error).message}`);
+    }
     const settings = workerNamed(claim.worker);
-    if (!settings) dispatcher.sendToAttention(claim, `mei restarted and ${claim.worker} is no longer a worker`);
-    return settings;
+    if (settings) return { settings, opening };
+    dispatcher.sendToAttention(claim, `mei restarted and ${claim.worker} is no longer a worker`);
+    return undefined;
   };
   return {
     start(name: string): { cardId: number; sessionId: string } {
@@ -147,9 +151,9 @@ export function startTurns(dispatcher: Dispatcher, board: Board, currentTeam: ()
     recover(): void {
       for (const claim of dispatcher.activeClaims().filter(({ worker }) => !running.has(worker))) {
         const turn = track(claim);
-        void workerToContinue(claim)
+        void continuation(claim)
           .catch(logStillHeld(claim))
-          .then((settings) => (settings ? runTurn(settings, turn, openings.continue) : running.delete(claim.worker)));
+          .then((next) => (next ? runTurn(next.settings, turn, next.opening) : running.delete(claim.worker)));
       }
     },
     async stop(name: string, kill: boolean): Promise<{ cardId: number }> {
