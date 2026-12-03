@@ -1,22 +1,23 @@
 ---
 name: board
-description: Hand work to the task board, where mei's workers do it, and put the user's answers on its cards. Use when the user asks for work to be done, such as a change to code or a document, or answers a question from a card.
+description: Route requested project work to a capable worker or handle it directly when none fits. Use for code or document tasks and answers to questions from cards. Handle ordinary questions, routine bookkeeping and mei configuration directly with their relevant skills.
 ---
 
 # Board
 
 mei's home is three levels up from this file's directory. Paths below are relative to it.
 
-Write cards without knowing who takes them. The board delegates the work; staffing is a separate, explicit request. Use mei's MCP tools.
+Use mei's MCP tools. Classify work by what it actually requires: `coding` means writing, changing or debugging code. Tags describe the task, never a way to make unrelated work eligible.
 
-1. Use board for columns, descriptions and cards, and tags for tags in use.
-2. Write a self-contained description: whoever takes it sees the card and comments, never this conversation or your memory. Include:
+1. Use workers to read the effective capabilities, instructions, required tags, columns and availability. Use board for columns and existing cards, and tags for tags in use.
+2. Choose delegation only when an unpaused worker's capabilities genuinely fit the task and its truthful tags match that worker's requirements in the intended column. A suitable worker holding a card is busy: its new work can queue. When none fits, do the work yourself when possible. If blocked, explain the concrete missing permission, information or capability; staffing is a separate user request.
+3. For delegation, write a self-contained description: whoever takes it sees the card and comments, never this conversation or your memory. Include:
    - what to do and what done looks like;
    - where the work happens: a Path from PROJECTS.md, or starting files and links;
    - user preferences, constraints, and relevant lessons from memory/ and notebooks/.
-3. Use add_card with every fitting tag. Let it use the first column unless another column's description fits better.
-4. If nobody can take the card, do the work yourself when possible, comment what you did and move_card to the finished-work column. Otherwise tell the user it waits with nobody to take it.
-5. Answer immediately with the card's number, title and what you put in it, then end your turn: the work goes on without you.
+4. Use add_card with truthful tags and `suitableWorkers`: the names of the workers you judged genuinely suitable in step 2. Only these workers may claim the card in the chosen column, even if the roster changes while it waits; downstream columns use their normal job selectors. Let it use the first column unless another column's description fits better. Check its action:
+   - `delegated`: tell the user the card's number, title and scope, then end your turn. Busy workers take queued work later.
+   - `handle_directly`: no card was created. Do the work yourself when possible. Keep the same truthful classification rather than retrying with worker-qualifying tags or asking the user to add workers.
 
 Use card to read comments, history and linked sessions.
 

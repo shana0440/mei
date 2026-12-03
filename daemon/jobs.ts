@@ -45,8 +45,13 @@ export type MarkedColumn = Omit<ColumnListing, "cards"> & { cards: MarkedCard[] 
 export type WorkerListing = WorkerSettings & { holds: CardSummary | null };
 export type WorkerDetails = WorkerListing & { canTake: CardSummary[] };
 
+export function matchesWork(worker: WorkerSettings, card: { column: string; tags: string[] }): boolean {
+  return worker.takesFrom.includes(card.column) && worker.requiresTags.every((tag) => card.tags.includes(tag));
+}
+
 export function canTake(worker: WorkerSettings, card: CardSummary): boolean {
-  return !worker.paused && card.holder === null && worker.takesFrom.includes(card.column) && worker.requiresTags.every((tag) => card.tags.includes(tag));
+  return !worker.paused && card.holder === null && matchesWork(worker, card)
+    && (card.suitableWorkers === undefined || card.suitableWorkers.includes(worker.name));
 }
 
 export function nobodyCanTake(team: Team, card: CardSummary): boolean {

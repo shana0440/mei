@@ -270,6 +270,7 @@ await runCommand(async () => {
       const tags = [...dispatcher.listCards().flatMap((card) => card.tags), ...team.workers.flatMap((worker) => worker.requiresTags)];
       return { tags: [...new Set(tags)].sort() };
     },
+    delegateCard: ({ card, suitableWorkers }) => dispatcher.delegate(team, card, suitableWorkers),
     addCard: ({ card }) => {
       const id = dispatcher.create(card, "user");
       return { id, nobodyCanTake: nobodyCanTake(team, dispatcher.card(id)) };
