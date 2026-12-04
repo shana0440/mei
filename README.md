@@ -369,7 +369,7 @@ While a worker's agent runs, its process id is in `state/workers/<name>.pid`; th
 
 Ask mei to add a job or a worker and it follows the `add-job` or `add-worker` skill in the home: it asks you for what it needs, uses `save_team` to validate, save and apply the definition, then shows which cards the worker could take. An existing home gets these skills from `mei update`.
 
-`mei board` marks a card that no worker can take when it sits in a column some job or worker takes from. That means no configured worker matches its tags and column, or every matching worker is paused. A busy unpaused worker still counts as eligible; this marker is not a semantic classification of the task. `mei board add` says so too when no worker can take the card it added. `mei worker list` and `show` print JSON with `--json`, and so does `mei board`, with `nobodyCanTake` on each card.
+`mei board` marks a card that no worker can take when it sits in a column some job or worker takes from. That means no configured worker matches its tags and column, or every matching worker is paused. A busy unpaused worker still counts as eligible; this marker is not a semantic classification of the task. `mei board add` says so too when no worker can take the card it added. `mei worker list` and `show` print JSON with `--json`, and so does `mei board`, with `nobodyCanTake` on each card. `show` adds the worker's `definition`: the settings in its file, before the job fills in the rest, and the file's `revision`.
 
 ### Retro
 

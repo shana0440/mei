@@ -26,6 +26,7 @@ function printWorkers(workers: WorkerListing[]): void {
 
 function printWorker(worker: WorkerDetails): void {
   console.log([worker.name, worker.job, worker.paused ? "paused, takes no new cards" : ""].filter(Boolean).join("  "));
+  console.log(`revision       ${worker.definition.revision}`);
   console.log(`model          ${worker.model}`);
   console.log(`takes from     ${worker.takesFrom.join(", ")}`);
   console.log(`requires tags  ${worker.requiresTags.join(", ") || "none"}`);

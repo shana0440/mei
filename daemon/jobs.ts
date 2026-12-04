@@ -45,7 +45,8 @@ export type Team = { workers: WorkerSettings[]; takenFrom: string[] };
 export type MarkedCard = CardSummary & { nobodyCanTake: boolean };
 export type MarkedColumn = Omit<ColumnListing, "cards"> & { cards: MarkedCard[] };
 export type WorkerListing = WorkerSettings & { holds: CardSummary | null };
-export type WorkerDetails = WorkerListing & { canTake: CardSummary[] };
+export type WorkerDefinition = { settings: z.output<typeof workerFile>; revision: string };
+export type WorkerDetails = WorkerListing & { canTake: CardSummary[]; definition: WorkerDefinition };
 
 export function matchesWork(worker: WorkerSettings, card: { column: string; tags: string[] }): boolean {
   return worker.takesFrom.includes(card.column) && worker.requiresTags.every((tag) => card.tags.includes(tag));
@@ -171,6 +172,12 @@ export function deleteJob(board: BoardSettings, name: string, revision?: string)
   const team = loadTeam(board, { path });
   rmSync(path);
   return team;
+}
+
+export function workerDefinition(name: string): WorkerDefinition {
+  const path = join(workersDir, `${checked(definitionName, name)}.toml`);
+  const text = readFileSync(path, "utf8");
+  return { settings: parseToml(path, text, workerFile), revision: revisionOf(text) };
 }
 
 export function listJobs(): { name: string; settings: z.output<typeof jobFile> }[] {

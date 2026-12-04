@@ -8,7 +8,7 @@ import { runCommand } from "./client.ts";
 import { loadConfig } from "./config.ts";
 import type { Config } from "./config.ts";
 import { openDb } from "./db.ts";
-import { canTake, deleteJob, describeJobNamed, describeJobs, listJobs, listWorker, listWorkerDefinitions, loadTeam, markCards, nobodyCanTake, saveTeam, setPaused } from "./jobs.ts";
+import { canTake, deleteJob, describeJobNamed, describeJobs, listJobs, listWorker, listWorkerDefinitions, loadTeam, markCards, nobodyCanTake, saveTeam, setPaused, workerDefinition } from "./jobs.ts";
 import type { Team } from "./jobs.ts";
 import {
   addEvent,
@@ -298,7 +298,7 @@ await runCommand(async () => {
       const worker = team.workers.find((candidate) => candidate.name === name);
       if (!worker) throw new Error(`No worker is named "${name}"`);
       const all = dispatcher.listCards();
-      return { worker: { ...listWorker(worker, all), canTake: all.filter((card) => canTake(worker, card)) } };
+      return { worker: { ...listWorker(worker, all), canTake: all.filter((card) => canTake(worker, card)), definition: workerDefinition(name) } };
     },
     stopWorker: async ({ name, kill }) => ({ cardId: await dispatcher.stop(name, kill ? "kill" : "stop") }),
     pauseWorker: ({ name, paused }) => {
