@@ -1,4 +1,5 @@
 import type { CardDetails, CardEdit, CardRequest, Delegation } from "./dispatcher.ts";
+import type { ColumnRules } from "./board.ts";
 import type { Schedule } from "./config.ts";
 import type { BackgroundEvent, InboxEvent } from "./inbox.ts";
 import type { JobListing, MarkedColumn, TeamChange, WorkerDetails, WorkerListing, listJobs } from "./jobs.ts";
@@ -35,6 +36,7 @@ export type Requests = {
   tasks: { message: {}; reply: { tasks: BackgroundEvent[]; timeoutMinutes: number } };
   cancel: { message: { eventId: number }; reply: {} };
   board: { message: {}; reply: { columns: MarkedColumn[] } };
+  columns: { message: {}; reply: { columns: ColumnRules[] } };
   card: { message: { id: number }; reply: { card: CardDetails } };
   tags: { message: {}; reply: { tags: string[] } };
   addCard: { message: { card: CardRequest }; reply: { id: number; nobodyCanTake: boolean } };

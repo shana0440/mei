@@ -289,6 +289,7 @@ After your columns, `mei board` shows `ATTENTION`, where a card waits for you wh
 mei board                                   # the columns and their cards
 mei board show 12                           # one card, with its comments, the sessions of the workers who took it, and its history
 mei board tags                              # the tags to give a card: those on cards and those workers look for
+mei board columns                           # each column, where it moves to and whether workers can take from it
 mei board add "Fix login" --description "..." --tag project/mei --tag bug   # to the first column, or --column <name>
 mei board comment 12 "Seen with plus signs in the address"
 mei board tag 12 ready-for-agent            # untag removes tags
@@ -299,7 +300,7 @@ You can move a card to any column, except a card a worker holds. A worker holds 
 
 Each time a worker takes a card, it works in a new session. `mei board show` lists those sessions in order, and the session the card was added in. Older cards can link to a worker's turn that created sub-cards; current workers request follow-up work in their handoff instead. Their transcripts are `state/sessions/workers/<time>_<session>.jsonl` and `state/sessions/chat/<time>_<session>.jsonl` in the home.
 
-`mei board`, `mei board show` and `mei board tags` print JSON with `--json`, for programs such as a board UI.
+`mei board`, `mei board show`, `mei board tags` and `mei board columns` print JSON with `--json`, for programs such as a board UI.
 
 ### Agent tools
 
@@ -415,7 +416,7 @@ The daemon is the one long-lived process: it holds the message queue, fires sche
 | `npm run listen` | print the result of each scheduled run as it finishes |
 | `npm run schedule -- <list\|run\|add\|remove\|enable\|disable>` | [manage schedules](#managing-schedules) |
 | `npm run background -- <add\|watch\|list\|cancel>` | [run a task or watch a script in the background](#background-tasks) |
-| `npm run board -- [show\|tags\|add\|comment\|tag\|untag\|move]` | [use the task board](#task-board) |
+| `npm run board -- [show\|tags\|columns\|add\|comment\|tag\|untag\|move]` | [use the task board](#task-board) |
 | `npm run job -- <list\|show\|add\|update\|delete>` | [see and change jobs](#workers) |
 | `npm run worker -- <list\|show\|add\|update\|delete\|pause\|resume>` | [see, change and pause workers](#workers) |
 | `npm run config -- [get <key> \| set <key> <value>]` | [change settings](#configuration) |
