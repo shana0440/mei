@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { parse } from "smol-toml";
@@ -89,10 +89,14 @@ function columnProblems(board: BoardSettings, takesFrom: string[], path: string)
   });
 }
 
-export function loadTeam(board: BoardSettings, replacement?: { path: string; text: string }): Team {
-  const files = (dir: string) => [...new Set([...tomlFiles(dir), ...(replacement?.path.startsWith(`${dir}/`) ? [replacement.path] : [])])];
+/** Loads the team from its files, or as it would be with the file at change.path holding change.text, or removed when text is left out. */
+export function loadTeam(board: BoardSettings, change?: { path: string; text?: string }): Team {
+  const files = (dir: string) => {
+    const kept = tomlFiles(dir).filter((path) => path !== change?.path);
+    return change?.text !== undefined && change.path.startsWith(`${dir}/`) ? [...kept, change.path].sort() : kept;
+  };
   const load = <S extends z.ZodType>(path: string, schema: S): z.output<S> =>
-    replacement?.path === path ? schema.parse(parse(replacement.text)) : loadToml(path, schema);
+    change?.path === path && change.text !== undefined ? schema.parse(parse(change.text)) : loadToml(path, schema);
   const problems: string[] = [];
   const attempt = <T>(load: () => T): T | undefined => {
     try {
@@ -156,6 +160,17 @@ export function saveTeam(board: BoardSettings, input: TeamChange): { team: Team;
   mkdirSync(dir, { recursive: true });
   writeFileSync(path, text, { flag: change.replace ? "w" : "wx" });
   return { team, revision: revisionOf(text) };
+}
+
+export function deleteJob(board: BoardSettings, name: string, revision?: string): Team {
+  const path = join(jobsDir, `${checked(definitionName, name)}.toml`);
+  if (!existsSync(path)) throw new Refusal("missing", `No job is named "${name}"`);
+  checkRevision(path, "job", name, revision);
+  const workers = workersByJob().get(name) ?? [];
+  if (workers.length > 0) throw new Refusal("blocked", `The job "${name}" is done by ${workers.join(", ")}; delete them or give them another job first`);
+  const team = loadTeam(board, { path });
+  rmSync(path);
+  return team;
 }
 
 export function listJobs(): { name: string; settings: z.output<typeof jobFile> }[] {

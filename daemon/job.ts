@@ -9,11 +9,12 @@ const usage = `Usage:
   mei job show <name> [--json]
   mei job add <name> '<settings>' [--json]
   mei job update <name> '<settings>' [--revision <revision>] [--json]
+  mei job delete <name> [--revision <revision>] [--json]
 
 Settings are JSON with the keys of a job file, like
   {"model": "anthropic/claude-opus-5-5", "takes_from": ["TODO"], "requires_tags": [], "instructions": "..."}
 Pass - to read them from stdin. update replaces all of a job's settings; with --revision, only if
-the file is still the revision mei job show gave.
+the file is still the revision mei job show gave. A job its workers still do can't be deleted.
 
 A job is a file in jobs/ in mei's home; each worker in workers/ does one.`;
 
@@ -65,6 +66,11 @@ await runCommand(async () => {
     const change = { kind: "job" as const, name, settings: checked(jobFile, settingsFrom(settings)), replace, revision: values.revision };
     const saved = await request({ type: "saveTeam", change });
     print({ name, ...saved }, () => console.log(`${replace ? "Updated" : "Added"} job ${name}`));
+    return;
+  }
+  if (action === "delete" && args.length === 1) {
+    await request({ type: "deleteJob", name: args[0], revision: values.revision });
+    print({ name: args[0] }, () => console.log(`Deleted job ${args[0]}`));
     return;
   }
   throw new Error(usage);
