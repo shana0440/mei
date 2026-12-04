@@ -1,6 +1,5 @@
-import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
-import { request, runCommand } from "./client.ts";
+import { request, runCommand, settingsFrom } from "./client.ts";
 import { checked, jobFile } from "./jobs.ts";
 import type { JobListing } from "./jobs.ts";
 
@@ -36,15 +35,6 @@ function printJob(job: JobListing): void {
   }
   console.log(`done by        ${job.workers.join(", ") || "no workers"}`);
   if ("settings" in job && job.settings.instructions) console.log(`\nInstructions:\n${job.settings.instructions.replace(/^(?=.)/gm, "  ")}`);
-}
-
-function settingsFrom(arg: string): unknown {
-  const text = arg === "-" ? readFileSync(0, "utf8") : arg;
-  try {
-    return JSON.parse(text);
-  } catch (error) {
-    throw new Error(`Settings are not JSON: ${(error as Error).message}`);
-  }
 }
 
 await runCommand(async () => {

@@ -351,6 +351,7 @@ A worker can set `model`, `takes_from` and `requires_tags` to replace the job's.
 ```sh
 mei worker list          # each worker, its job and the card it holds
 mei worker show bob      # Bob's settings after overrides, and the cards he could take
+mei worker add bob '{"job": "developer"}'   # check the team with him, write workers/bob.toml and apply it
 mei worker pause bob     # Bob takes no new cards; writes paused = true in workers/bob.toml
 mei worker resume bob    # Bob takes his oldest card, if there is one he can take
 mei worker stop bob      # interrupt Bob's run; he is resumed once to comment and finish his card
@@ -414,7 +415,7 @@ The daemon is the one long-lived process: it holds the message queue, fires sche
 | `npm run background -- <add\|watch\|list\|cancel>` | [run a task or watch a script in the background](#background-tasks) |
 | `npm run board -- [show\|tags\|add\|comment\|tag\|untag\|move]` | [use the task board](#task-board) |
 | `npm run job -- <list\|show\|add\|update\|delete>` | [see and change jobs](#workers) |
-| `npm run worker -- <list\|show\|pause\|resume>` | [see and pause workers](#workers) |
+| `npm run worker -- <list\|show\|add\|pause\|resume>` | [see, add and pause workers](#workers) |
 | `npm run config -- [get <key> \| set <key> <value>]` | [change settings](#configuration) |
 | `npm run update` | [replace home files with newer ones from the template](#home) |
 

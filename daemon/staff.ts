@@ -1,5 +1,6 @@
 import { parseArgs } from "node:util";
-import { request, runCommand } from "./client.ts";
+import { request, runCommand, settingsFrom } from "./client.ts";
+import { checked, workerFile } from "./jobs.ts";
 import type { CardSummary } from "./dispatcher.ts";
 import type { WorkerDetails, WorkerListing } from "./jobs.ts";
 
@@ -9,15 +10,19 @@ const usage = `Usage:
   mei worker pause <name>
   mei worker resume <name>
   mei worker stop <name> [--kill]
+  mei worker add <name> '<settings>' [--json]
 
-Workers are the files in workers/ in mei's home, each doing a job from jobs/. Run mei reload after editing them.`;
+Workers are the files in workers/ in mei's home, each doing a job from jobs/. Run mei reload after editing them.
+Settings are JSON with the keys of a worker file, like
+  {"job": "developer", "requires_tags": ["project/mei"], "instructions": "Prefer small commits."}
+Pass - to read them from stdin.`;
 
 function card({ id, title, tags }: CardSummary): string {
   return [`#${id}`, title, tags.join(", ")].filter(Boolean).join("  ");
 }
 
 function printWorkers(workers: WorkerListing[]): void {
-  if (workers.length === 0) console.log("No workers; add one as workers/<name>.toml in mei's home");
+  if (workers.length === 0) console.log("No workers; add one with mei worker add");
   for (const worker of workers) {
     console.log([worker.name, worker.job, worker.paused ? "paused" : "", worker.holds ? `holds ${card(worker.holds)}` : "idle"]
       .filter(Boolean).join("  "));
@@ -59,6 +64,12 @@ await runCommand(async () => {
     const paused = action === "pause";
     await request({ type: "pauseWorker", name: args[0], paused });
     console.log(paused ? `Paused ${args[0]}; they take no new cards until mei worker resume ${args[0]}` : `Resumed ${args[0]}`);
+    return;
+  }
+  if (action === "add" && args.length === 2) {
+    const [name, settings] = args;
+    const saved = await request({ type: "saveTeam", change: { kind: "worker", name, settings: checked(workerFile, settingsFrom(settings)), replace: false } });
+    print({ name, ...saved }, () => console.log(`Added worker ${name}`));
     return;
   }
   throw new Error(usage);

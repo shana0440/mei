@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { connect } from "node:net";
 import { socketPath } from "./paths.ts";
 import { Refusal } from "./protocol.ts";
@@ -41,6 +42,16 @@ export async function request<T extends RequestType>(
   const reply: Reply<T> & { error?: string; reason?: RefusalReason } = JSON.parse(last);
   if (reply.error) throw reply.reason ? new Refusal(reply.reason, reply.error) : new Error(reply.error);
   return reply;
+}
+
+/** Settings given as a JSON argument, or read from stdin when the argument is -. */
+export function settingsFrom(arg: string): unknown {
+  const text = arg === "-" ? readFileSync(0, "utf8") : arg;
+  try {
+    return JSON.parse(text);
+  } catch (error) {
+    throw new Error(`Settings are not JSON: ${(error as Error).message}`);
+  }
 }
 
 export async function runCommand(command: () => Promise<void>): Promise<void> {
