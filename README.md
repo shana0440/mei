@@ -4,7 +4,7 @@ mei is a personal assistant that runs as a daemon on your machine.
 
 ## Usage
 
-Requires Node 24, git and [Pi-Bolt](https://github.com/opensec-git/Pi-Bolt) (`pi-bolt` on your PATH, signed in to a model provider). With Nix, `nix-shell` provides all three.
+Requires Node 24, git and [Pi-Bolt](https://github.com/opensec-git/Pi-Bolt) (`pi-bolt` on your PATH, signed in to a model provider). With Nix, `nix develop` provides all three.
 
 ```sh
 npm install
@@ -410,7 +410,7 @@ The daemon is the one long-lived process: it holds the message queue, fires sche
 To keep the daemon running whenever you are logged in, and to chat from any directory, install it as a systemd user service with a `mei` command:
 
 ```sh
-make install                    # with Nix: nix-shell --run "make install"
+make install                    # with Nix: nix develop --command make install
 mei chat "hi"
 mei status
 mei reload                     # apply changes to config.toml

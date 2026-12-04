@@ -1,0 +1,316 @@
+{
+  "nodes": {
+    "crane": {
+      "locked": {
+        "lastModified": 1793836618,
+        "narHash": "sha256-TREenflwEjxOSq292FYwbc3kEm7TDRtXCZRNWEdjBmg=",
+        "owner": "ipetkov",
+        "repo": "crane",
+        "rev": "79fd63528501446749c09f08cad486a58c7d173e",
+        "type": "github"
+      },
+      "original": {
+        "owner": "ipetkov",
+        "repo": "crane",
+        "type": "github"
+      }
+    },
+    "dotfiles": {
+      "inputs": {
+        "eagle-linux": "eagle-linux",
+        "herdr-app-release": "herdr-app-release",
+        "herdr-core-release": "herdr-core-release",
+        "home-manager": "home-manager",
+        "mei": "mei",
+        "nixpkgs": "nixpkgs",
+        "nixpkgs-anki": "nixpkgs-anki",
+        "pi-bolt-darwin-arm64": "pi-bolt-darwin-arm64",
+        "pi-bolt-linux-arm64": "pi-bolt-linux-arm64",
+        "pi-bolt-linux-x64": "pi-bolt-linux-x64",
+        "sonora": "sonora",
+        "spicetify-nix": "spicetify-nix",
+        "zen-browser": "zen-browser"
+      },
+      "locked": {
+        "lastModified": 1796393437,
+        "narHash": "sha256-KGuRekg/KSCkkUxrmV17ACD+22IRC9Ow78PWsp5YUro=",
+        "owner": "shana0440",
+        "repo": "dotfiles",
+        "rev": "7e30df618c125d6e497a442860680454ae9817f2",
+        "type": "github"
+      },
+      "original": {
+        "owner": "shana0440",
+        "repo": "dotfiles",
+        "type": "github"
+      }
+    },
+    "eagle-linux": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1795788681,
+        "narHash": "sha256-TG1ksD5OkoeQ+A5Q+YaqouUuFBDKRwbNKW2kqWhEElE=",
+        "owner": "shana0440",
+        "repo": "Eagle-Linux",
+        "rev": "665ce6b0d5457bd96ac66c3ef40eb63c01055a94",
+        "type": "github"
+      },
+      "original": {
+        "owner": "shana0440",
+        "repo": "Eagle-Linux",
+        "type": "github"
+      }
+    },
+    "herdr-app-release": {
+      "flake": false,
+      "locked": {
+        "narHash": "sha256-eC3UmbYahiXOA4zoDf83fVI6wWxgbWnCZ5E3ke0MA/8=",
+        "type": "file",
+        "url": "https://releases.herdr.dev/app/latest.json"
+      },
+      "original": {
+        "type": "file",
+        "url": "https://releases.herdr.dev/app/latest.json"
+      }
+    },
+    "herdr-core-release": {
+      "flake": false,
+      "locked": {
+        "narHash": "sha256-30sfosPheJ2UjJmQgPISlv7EAIXp0XeZJdqFaK6iz0k=",
+        "type": "file",
+        "url": "https://releases.herdr.dev/core/latest.json"
+      },
+      "original": {
+        "type": "file",
+        "url": "https://releases.herdr.dev/core/latest.json"
+      }
+    },
+    "home-manager": {
+      "inputs": {
+        "nixpkgs": [
+          "dotfiles",
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1796054176,
+        "narHash": "sha256-x/SIRUpSU0EhjeubHPUexVVUCHiPXn2sgLF+W106x8M=",
+        "type": "tarball",
+        "url": "https://github.com/nix-community/home-manager/archive/refs/heads/release-26.05.tar.gz"
+      },
+      "original": {
+        "type": "tarball",
+        "url": "https://github.com/nix-community/home-manager/archive/refs/heads/release-26.05.tar.gz"
+      }
+    },
+    "mei": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1796055695,
+        "narHash": "sha256-dvyspPCjbw4yMmUe3OZW8qmPdHTx16j/f28uZfHcPlw=",
+        "owner": "shana0440",
+        "repo": "mei",
+        "rev": "74459edcd921ded6a4c853083d1d48554355e4e4",
+        "type": "github"
+      },
+      "original": {
+        "owner": "shana0440",
+        "repo": "mei",
+        "type": "github"
+      }
+    },
+    "nixpkgs": {
+      "locked": {
+        "lastModified": 1795963614,
+        "narHash": "sha256-IZIoFLlkJAW0aMWocIJ99SocfGk1WFrUiDZCH1UdUe0=",
+        "rev": "9aa1957a97793db1ac0df0b9f6a9d1da286a24f9",
+        "type": "tarball",
+        "url": "https://releases.nixos.org/nixos/26.05/nixos-26.05.15439.9aa1957a9779/nixexprs.tar.xz"
+      },
+      "original": {
+        "type": "tarball",
+        "url": "https://channels.nixos.org/nixos-26.05/nixexprs.tar.xz"
+      }
+    },
+    "nixpkgs-anki": {
+      "locked": {
+        "lastModified": 1795911899,
+        "narHash": "sha256-SBSMjrMszjivAkz/ppocNu6AF7GIxCeLJvV/V5C1fTg=",
+        "rev": "e713fda5ec9fad59317d86214b1ee646a11896ea",
+        "type": "tarball",
+        "url": "https://releases.nixos.org/nixos/unstable/nixos-27.05pre1132319.e713fda5ec9f/nixexprs.tar.xz"
+      },
+      "original": {
+        "type": "tarball",
+        "url": "https://channels.nixos.org/nixos-unstable/nixexprs.tar.xz"
+      }
+    },
+    "nixpkgs_2": {
+      "locked": {
+        "lastModified": 1790822859,
+        "narHash": "sha256-69xHQhAeMAD2wDXO7T2pcOZIF9Sga2W+JkmY2a11Ops=",
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "c59305bab2065cfecc4944690d9eedbb56f3a9fa",
+        "type": "github"
+      },
+      "original": {
+        "owner": "NixOS",
+        "ref": "nixos-unstable",
+        "repo": "nixpkgs",
+        "type": "github"
+      }
+    },
+    "pi-bolt-darwin-arm64": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1795874421,
+        "narHash": "sha256-00VLcmOnP3NhBkIGsUOyFL2bmqwVJtOGmIqJyrYsrgc=",
+        "type": "tarball",
+        "url": "https://github.com/opensec-git/Pi-Bolt/releases/latest/download/pi-bolt-darwin-arm64.tar.gz"
+      },
+      "original": {
+        "type": "tarball",
+        "url": "https://github.com/opensec-git/Pi-Bolt/releases/latest/download/pi-bolt-darwin-arm64.tar.gz"
+      }
+    },
+    "pi-bolt-linux-arm64": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1795874350,
+        "narHash": "sha256-uLStuQfnQPEpTiDyYYd6xPnQCe5vidcdM1GMNJibIvM=",
+        "type": "tarball",
+        "url": "https://github.com/opensec-git/Pi-Bolt/releases/latest/download/pi-bolt-linux-arm64.tar.gz"
+      },
+      "original": {
+        "type": "tarball",
+        "url": "https://github.com/opensec-git/Pi-Bolt/releases/latest/download/pi-bolt-linux-arm64.tar.gz"
+      }
+    },
+    "pi-bolt-linux-x64": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1795874509,
+        "narHash": "sha256-OH0IWWX8HapD50ScMNiPHzD5ssEJ8FwYei3zGoqs3z0=",
+        "type": "tarball",
+        "url": "https://github.com/opensec-git/Pi-Bolt/releases/latest/download/pi-bolt-linux-x64-baseline.tar.gz"
+      },
+      "original": {
+        "type": "tarball",
+        "url": "https://github.com/opensec-git/Pi-Bolt/releases/latest/download/pi-bolt-linux-x64-baseline.tar.gz"
+      }
+    },
+    "root": {
+      "inputs": {
+        "dotfiles": "dotfiles"
+      }
+    },
+    "rust-overlay": {
+      "inputs": {
+        "nixpkgs": [
+          "dotfiles",
+          "sonora",
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1795689650,
+        "narHash": "sha256-gvke5rg5P9S2TAXdOASCqEPc/OdvPKaHIGoMlbYLJ/E=",
+        "owner": "oxalica",
+        "repo": "rust-overlay",
+        "rev": "8771c4aba509d6efb8bf376fd8cb657cce52b013",
+        "type": "github"
+      },
+      "original": {
+        "owner": "oxalica",
+        "repo": "rust-overlay",
+        "type": "github"
+      }
+    },
+    "sonora": {
+      "inputs": {
+        "crane": "crane",
+        "nixpkgs": "nixpkgs_2",
+        "rust-overlay": "rust-overlay"
+      },
+      "locked": {
+        "lastModified": 1796140883,
+        "narHash": "sha256-IRdy5AsCpNZkEZ2T1w5BxEhLmvnigyxRL0B/x4ZX2j8=",
+        "owner": "sonorahq",
+        "repo": "sonora",
+        "rev": "17c70cc1653804b0ce8eddfc336e8895260c13d0",
+        "type": "github"
+      },
+      "original": {
+        "owner": "sonorahq",
+        "ref": "stable",
+        "repo": "sonora",
+        "type": "github"
+      }
+    },
+    "spicetify-nix": {
+      "inputs": {
+        "nixpkgs": [
+          "dotfiles",
+          "nixpkgs"
+        ],
+        "systems": "systems"
+      },
+      "locked": {
+        "lastModified": 1795957637,
+        "narHash": "sha256-2AroVpW5jNnBG9Skn4EkVDOzjWXpvCBQ1M9ViRSzabE=",
+        "owner": "Gerg-L",
+        "repo": "spicetify-nix",
+        "rev": "3cb852d34b623d347406e221ea0ca22d34548495",
+        "type": "github"
+      },
+      "original": {
+        "owner": "Gerg-L",
+        "repo": "spicetify-nix",
+        "type": "github"
+      }
+    },
+    "systems": {
+      "locked": {
+        "lastModified": 1791244623,
+        "narHash": "sha256-uuanbkFk8a313Zfrxdcz8Us/yQtaxNnKJtX8v0ZPpd8=",
+        "owner": "nix-systems",
+        "repo": "default",
+        "rev": "d36eeed142f88b5a636f2e3856a53c61654cf29b",
+        "type": "github"
+      },
+      "original": {
+        "owner": "nix-systems",
+        "repo": "default",
+        "type": "github"
+      }
+    },
+    "zen-browser": {
+      "inputs": {
+        "home-manager": [
+          "dotfiles",
+          "home-manager"
+        ],
+        "nixpkgs": [
+          "dotfiles",
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1796046158,
+        "narHash": "sha256-+ciL+gYYx9tesSJyYqRJNn6Eur0sIWbII3b4nD+/8yQ=",
+        "owner": "0xc000022070",
+        "repo": "zen-browser-flake",
+        "rev": "5221794537a65455a7027461309a23812cdd4d8f",
+        "type": "github"
+      },
+      "original": {
+        "owner": "0xc000022070",
+        "repo": "zen-browser-flake",
+        "type": "github"
+      }
+    }
+  },
+  "root": "root",
+  "version": 7
+}
