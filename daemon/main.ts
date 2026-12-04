@@ -2,13 +2,13 @@ import { EventEmitter, once } from "node:events";
 import { randomUUID } from "node:crypto";
 import { mkdirSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { attention, Board, loadBoard } from "./board.ts";
+import { attention, Board, loadBoard, workersCanTakeFrom } from "./board.ts";
 import { Dispatcher } from "./dispatcher.ts";
 import { runCommand } from "./client.ts";
 import { loadConfig } from "./config.ts";
 import type { Config } from "./config.ts";
 import { openDb } from "./db.ts";
-import { canTake, listJobs, listWorker, listWorkerDefinitions, loadTeam, markCards, nobodyCanTake, saveTeam, setPaused } from "./jobs.ts";
+import { canTake, deleteJob, deleteWorker, describeJobNamed, describeJobs, listJobs, listWorker, listWorkerDefinitions, loadTeam, markCards, nobodyCanTake, saveTeam, setPaused, workerDefinition } from "./jobs.ts";
 import type { Team } from "./jobs.ts";
 import {
   addEvent,
@@ -261,10 +261,21 @@ await runCommand(async () => {
     heldCard: ({ turnToken }) => dispatcher.heldCard(turnToken),
     settings: () => ({ roles: config.roles, jobs: listJobs(), workers: listWorkerDefinitions() }),
     saveTeam: ({ change }) => {
-      setTeam(saveTeam(board.settings, change));
+      const { team, revision } = saveTeam(board.settings, change);
+      setTeam(team);
+      return { revision };
+    },
+    deleteJob: ({ name, revision }) => {
+      setTeam(deleteJob(board.settings, name, revision));
+      return {};
+    },
+    deleteWorker: ({ name, revision }) => {
+      const holds = dispatcher.listCards().find((card) => card.holder === name);
+      setTeam(deleteWorker(board.settings, name, holds, revision));
       return {};
     },
     board: () => ({ columns: markCards(team, dispatcher.listColumns()) }),
+    columns: () => ({ columns: board.settings.columns.map((column) => ({ ...column, workersTakeFrom: workersCanTakeFrom(column) })) }),
     card: ({ id }) => ({ card: dispatcher.card(id) }),
     tags: () => {
       const tags = [...dispatcher.listCards().flatMap((card) => card.tags), ...team.workers.flatMap((worker) => worker.requiresTags)];
@@ -283,6 +294,8 @@ await runCommand(async () => {
       dispatcher.recordHandoff(id, turnToken, to, summary);
       return {};
     },
+    jobs: () => ({ jobs: describeJobs() }),
+    jobDetails: ({ name }) => ({ job: describeJobNamed(name) }),
     workers: () => {
       const all = dispatcher.listCards();
       return { workers: team.workers.map((worker) => listWorker(worker, all)) };
@@ -291,7 +304,7 @@ await runCommand(async () => {
       const worker = team.workers.find((candidate) => candidate.name === name);
       if (!worker) throw new Error(`No worker is named "${name}"`);
       const all = dispatcher.listCards();
-      return { worker: { ...listWorker(worker, all), canTake: all.filter((card) => canTake(worker, card)) } };
+      return { worker: { ...listWorker(worker, all), canTake: all.filter((card) => canTake(worker, card)), definition: workerDefinition(name) } };
     },
     stopWorker: async ({ name, kill }) => ({ cardId: await dispatcher.stop(name, kill ? "kill" : "stop") }),
     pauseWorker: ({ name, paused }) => {

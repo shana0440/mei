@@ -8,6 +8,7 @@ const usage = `Usage:
   mei board [--json]
   mei board show <card> [--json]
   mei board tags [--json]
+  mei board columns [--json]
   mei board add "<title>" [--description <text>] [--tag <tag>]... [--column <column>]
   mei board comment <card> "<text>"
   mei board tag <card> <tag>...
@@ -103,6 +104,16 @@ await runCommand(async () => {
   if (action === "tags" && args.length === 0) {
     const { tags } = await request({ type: "tags" });
     print(tags, (tags) => console.log(tags.join("\n") || "No tags yet"));
+    return;
+  }
+  if (action === "columns" && args.length === 0) {
+    const { columns } = await request({ type: "columns" });
+    print(columns, (columns) => {
+      for (const { name, description, movesTo, workersTakeFrom } of columns) {
+        console.log([name, movesTo.length ? `moves to ${movesTo.join(", ")}` : "", workersTakeFrom ? "workers can take from it" : ""].filter(Boolean).join("  "));
+        console.log(`  ${description}`);
+      }
+    });
     return;
   }
   if (action === "add" && args.length === 1) {

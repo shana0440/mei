@@ -289,6 +289,7 @@ After your columns, `mei board` shows `ATTENTION`, where a card waits for you wh
 mei board                                   # the columns and their cards
 mei board show 12                           # one card, with its comments, the sessions of the workers who took it, and its history
 mei board tags                              # the tags to give a card: those on cards and those workers look for
+mei board columns                           # each column, where it moves to and whether workers can take from it
 mei board add "Fix login" --description "..." --tag project/mei --tag bug   # to the first column, or --column <name>
 mei board comment 12 "Seen with plus signs in the address"
 mei board tag 12 ready-for-agent            # untag removes tags
@@ -299,7 +300,7 @@ You can move a card to any column, except a card a worker holds. A worker holds 
 
 Each time a worker takes a card, it works in a new session. `mei board show` lists those sessions in order, and the session the card was added in. Older cards can link to a worker's turn that created sub-cards; current workers request follow-up work in their handoff instead. Their transcripts are `state/sessions/workers/<time>_<session>.jsonl` and `state/sessions/chat/<time>_<session>.jsonl` in the home.
 
-`mei board`, `mei board show` and `mei board tags` print JSON with `--json`, for programs such as a board UI.
+`mei board`, `mei board show`, `mei board tags` and `mei board columns` print JSON with `--json`, for programs such as a board UI.
 
 ### Agent tools
 
@@ -327,6 +328,16 @@ Create a worktree for each card and comment its path.
 """
 ```
 
+```sh
+mei job list             # each job, its settings, the workers who do it, or why its file is invalid
+mei job show developer   # one job, with its instructions
+mei job add developer '{"model": "anthropic/claude-opus-5-5", "takes_from": ["TODO"]}'   # check the team with it, write jobs/developer.toml and apply it
+mei job update developer '{...}' --revision 6cfba499210ee0b5   # replace its settings, unless the file changed since that revision
+mei job delete developer # only when no worker does it
+```
+
+`mei job` prints JSON with `--json`, including each job's `revision`.
+
 A worker is a file in `workers/`, named after the worker:
 
 ```toml
@@ -336,11 +347,16 @@ requires_tags = ["ready-for-agent", "project/mei"]   # replaces the job's
 instructions = "Prefer small commits."               # added after the job's
 ```
 
+`mei model list` prints the models Pi-Bolt can run, as the `provider/id` to give `model`; `mei model list opus` narrows them down, and `--json` prints them as a list.
+
 A worker can set `model`, `takes_from` and `requires_tags` to replace the job's. A worker can take a card that is in one of its `takes_from` columns, has all of its `requires_tags`, and is not held by anyone. Taking a card moves it to the one column its column `moves_to`, so a column that workers take from must move to exactly one column. Run `mei reload` after editing. A worker whose job doesn't exist, a job without a model, or an unknown column is reported, and the old jobs and workers stay in use.
 
 ```sh
 mei worker list          # each worker, its job and the card it holds
 mei worker show bob      # Bob's settings after overrides, and the cards he could take
+mei worker add bob '{"job": "developer"}'   # check the team with him, write workers/bob.toml and apply it
+mei worker update bob '{...}' --revision 7d5031bbff8ac603   # replace his settings, unless the file changed since that revision
+mei worker delete bob    # only when he holds no card
 mei worker pause bob     # Bob takes no new cards; writes paused = true in workers/bob.toml
 mei worker resume bob    # Bob takes his oldest card, if there is one he can take
 mei worker stop bob      # interrupt Bob's run; he is resumed once to comment and finish his card
@@ -359,7 +375,7 @@ While a worker's agent runs, its process id is in `state/workers/<name>.pid`; th
 
 Ask mei to add a job or a worker and it follows the `add-job` or `add-worker` skill in the home: it asks you for what it needs, uses `save_team` to validate, save and apply the definition, then shows which cards the worker could take. An existing home gets these skills from `mei update`.
 
-`mei board` marks a card that no worker can take when it sits in a column some job or worker takes from. That means no configured worker matches its tags and column, or every matching worker is paused. A busy unpaused worker still counts as eligible; this marker is not a semantic classification of the task. `mei board add` says so too when no worker can take the card it added. `mei worker list` and `show` print JSON with `--json`, and so does `mei board`, with `nobodyCanTake` on each card.
+`mei board` marks a card that no worker can take when it sits in a column some job or worker takes from. That means no configured worker matches its tags and column, or every matching worker is paused. A busy unpaused worker still counts as eligible; this marker is not a semantic classification of the task. `mei board add` says so too when no worker can take the card it added. `mei worker list` and `show` print JSON with `--json`, and so does `mei board`, with `nobodyCanTake` on each card. `show` adds the worker's `definition`: the settings in its file, before the job fills in the rest, and the file's `revision`.
 
 ### Retro
 
@@ -389,7 +405,7 @@ To subscribe from your own program, connect to the Unix socket `state/mei.sock` 
 
 ## Running
 
-The daemon is the one long-lived process: it holds the message queue, fires schedules, closes quiet sessions and starts an agent run for each of them. Every other command is a small client that talks to it, so nothing but `config` works while it is stopped.
+The daemon is the one long-lived process: it holds the message queue, fires schedules, closes quiet sessions and starts an agent run for each of them. Every other command is a small client that talks to it, so nothing but `config`, `model` and `update` works while it is stopped.
 
 | Command | What it does |
 |---|---|
@@ -402,8 +418,10 @@ The daemon is the one long-lived process: it holds the message queue, fires sche
 | `npm run listen` | print the result of each scheduled run as it finishes |
 | `npm run schedule -- <list\|run\|add\|remove\|enable\|disable>` | [manage schedules](#managing-schedules) |
 | `npm run background -- <add\|watch\|list\|cancel>` | [run a task or watch a script in the background](#background-tasks) |
-| `npm run board -- [show\|tags\|add\|comment\|tag\|untag\|move]` | [use the task board](#task-board) |
-| `npm run worker -- <list\|show\|pause\|resume>` | [see and pause workers](#workers) |
+| `npm run board -- [show\|tags\|columns\|add\|comment\|tag\|untag\|move]` | [use the task board](#task-board) |
+| `npm run job -- <list\|show\|add\|update\|delete>` | [see and change jobs](#workers) |
+| `npm run worker -- <list\|show\|add\|update\|delete\|pause\|resume>` | [see, change and pause workers](#workers) |
+| `npm run model -- list` | [list the models a job can use](#workers) |
 | `npm run config -- [get <key> \| set <key> <value>]` | [change settings](#configuration) |
 | `npm run update` | [replace home files with newer ones from the template](#home) |
 
@@ -420,7 +438,9 @@ journalctl --user -u mei        # what the daemon printed
 
 `make install` runs `npm install`, then writes `~/.config/systemd/user/mei.service` and `~/.local/bin/mei` for this checkout, and starts the service (restarting it if it was already running). The service gets the `PATH` of the shell that ran `make install`, and mei can only use tools found on it. Run `make install` again after moving the checkout or changing where `node`, `git` and `pi-bolt` are installed.
 
-The `mei` subcommands talk to the running daemon over its Unix socket; they do not start another daemon. `mei chat` and `mei status` are the same clients as `npm run chat` and `npm run status`. `mei memory reset --yes` clears memory and conversations, as described under [Reset memory](#reset-memory). `mei dream`, `mei listen [--after <event number>]`, `mei schedule ...`, `mei background ...`, `mei board ...` and `mei worker ...` are also available. Run `mei --help` for usage.
+The `mei` subcommands talk to the running daemon over its Unix socket; they do not start another daemon. `mei chat` and `mei status` are the same clients as `npm run chat` and `npm run status`. `mei memory reset --yes` clears memory and conversations, as described under [Reset memory](#reset-memory). `mei dream`, `mei listen [--after <event number>]`, `mei schedule ...`, `mei background ...`, `mei board ...`, `mei job ...` and `mei worker ...` are also available. Run `mei --help` for usage.
+
+A command given `--json` that fails prints `{"error": "...", "reason": "..."}` on stderr. `reason` is there when a program can act on it: `exists`, `missing`, `conflict` (the file changed since the `revision` you passed) or `blocked` (something still depends on it).
 
 `make uninstall` stops the service and removes both files.
 

@@ -1,12 +1,14 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { parse } from "smol-toml";
 import { z } from "zod";
-import { attention, loadToml, missingOr, text } from "./board.ts";
+import { attention, loadToml, missingOr, parseToml, text, workersCanTakeFrom } from "./board.ts";
 import type { BoardSettings } from "./board.ts";
 import type { CardSummary, ColumnListing } from "./dispatcher.ts";
 import { jobsDir, workersDir } from "./paths.ts";
+import { Refusal } from "./protocol.ts";
 import { stringifyToml } from "./toml.ts";
 
 const model = text.min(1, { error: "must name a model as provider/id" });
@@ -43,7 +45,8 @@ export type Team = { workers: WorkerSettings[]; takenFrom: string[] };
 export type MarkedCard = CardSummary & { nobodyCanTake: boolean };
 export type MarkedColumn = Omit<ColumnListing, "cards"> & { cards: MarkedCard[] };
 export type WorkerListing = WorkerSettings & { holds: CardSummary | null };
-export type WorkerDetails = WorkerListing & { canTake: CardSummary[] };
+export type WorkerDefinition = { settings: z.output<typeof workerFile>; revision: string };
+export type WorkerDetails = WorkerListing & { canTake: CardSummary[]; definition: WorkerDefinition };
 
 export function matchesWork(worker: WorkerSettings, card: { column: string; tags: string[] }): boolean {
   return worker.takesFrom.includes(card.column) && worker.requiresTags.every((tag) => card.tags.includes(tag));
@@ -80,17 +83,21 @@ function columnProblems(board: BoardSettings, takesFrom: string[], path: string)
   return takesFrom.flatMap((name) => {
     const column = board.columns.find((candidate) => candidate.name === name);
     if (!column) return [`${path}: takes_from "${name}" is not a column`];
+    if (workersCanTakeFrom(column)) return [];
     if (column === attention) return [`${path}: takes_from "${name}" is where cards wait for the user; no worker takes from it`];
-    if (column.movesTo.length === 1) return [];
     const moves = column.movesTo.join(", ") || "no column";
     return [`${path}: takes_from "${name}" moves to ${moves}; a column workers take from must move to exactly one, where taking a card puts it`];
   });
 }
 
-export function loadTeam(board: BoardSettings, replacement?: { path: string; text: string }): Team {
-  const files = (dir: string) => [...new Set([...tomlFiles(dir), ...(replacement?.path.startsWith(`${dir}/`) ? [replacement.path] : [])])];
+/** Loads the team from its files, or as it would be with the file at change.path holding change.text, or removed when text is left out. */
+export function loadTeam(board: BoardSettings, change?: { path: string; text?: string }): Team {
+  const files = (dir: string) => {
+    const kept = tomlFiles(dir).filter((path) => path !== change?.path);
+    return change?.text !== undefined && change.path.startsWith(`${dir}/`) ? [...kept, change.path].sort() : kept;
+  };
   const load = <S extends z.ZodType>(path: string, schema: S): z.output<S> =>
-    replacement?.path === path ? schema.parse(parse(replacement.text)) : loadToml(path, schema);
+    change?.path === path && change.text !== undefined ? schema.parse(parse(change.text)) : loadToml(path, schema);
   const problems: string[] = [];
   const attempt = <T>(load: () => T): T | undefined => {
     try {
@@ -129,25 +136,109 @@ export function loadTeam(board: BoardSettings, replacement?: { path: string; tex
 
 export const definitionName = z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_-]*$/, "Use a simple name without paths");
 export const teamChange = z.discriminatedUnion("kind", [
-  z.strictObject({ kind: z.literal("job"), name: definitionName, settings: jobFile, replace: z.boolean().default(false) }),
-  z.strictObject({ kind: z.literal("worker"), name: definitionName, settings: workerFile, replace: z.boolean().default(false) }),
+  z.strictObject({ kind: z.literal("job"), name: definitionName, settings: jobFile, replace: z.boolean().default(false), revision: z.string().optional() }),
+  z.strictObject({ kind: z.literal("worker"), name: definitionName, settings: workerFile, replace: z.boolean().default(false), revision: z.string().optional() }),
 ]);
 export type TeamChange = z.output<typeof teamChange>;
 
-export function saveTeam(board: BoardSettings, input: TeamChange): Team {
-  const change = teamChange.parse(input);
+function checkRevision(path: string, kind: string, name: string, revision?: string): void {
+  if (revision === undefined) return;
+  const current = revisionOf(readFileSync(path, "utf8"));
+  if (current !== revision) throw new Refusal("conflict", `The ${kind} "${name}" changed since revision ${revision}; it is now ${current}`);
+}
+
+export function saveTeam(board: BoardSettings, input: TeamChange): { team: Team; revision: string } {
+  const change = checked(teamChange, input);
   const dir = change.kind === "job" ? jobsDir : workersDir;
   const path = join(dir, `${change.name}.toml`);
-  if (existsSync(path) !== change.replace) throw new Error(change.replace ? `No definition at ${path}` : `${path} already exists; use replace explicitly`);
+  if (existsSync(path) !== change.replace) {
+    throw change.replace ? new Refusal("missing", `No ${change.kind} is named "${change.name}"`)
+      : new Refusal("exists", `A ${change.kind} named "${change.name}" already exists; replace it to change it`);
+  }
+  if (change.replace) checkRevision(path, change.kind, change.name, change.revision);
   const text = stringifyToml(change.settings);
   const team = loadTeam(board, { path, text });
   mkdirSync(dir, { recursive: true });
   writeFileSync(path, text, { flag: change.replace ? "w" : "wx" });
+  return { team, revision: revisionOf(text) };
+}
+
+function deleteDefinition(board: BoardSettings, kind: "job" | "worker", name: string, revision: string | undefined, blocker: () => string | undefined): Team {
+  const path = join(kind === "job" ? jobsDir : workersDir, `${checked(definitionName, name)}.toml`);
+  if (!existsSync(path)) throw new Refusal("missing", `No ${kind} is named "${name}"`);
+  checkRevision(path, kind, name, revision);
+  const blocked = blocker();
+  if (blocked) throw new Refusal("blocked", blocked);
+  const team = loadTeam(board, { path });
+  rmSync(path);
   return team;
+}
+
+export function deleteJob(board: BoardSettings, name: string, revision?: string): Team {
+  return deleteDefinition(board, "job", name, revision, () => {
+    const workers = workersByJob().get(name) ?? [];
+    return workers.length > 0 ? `The job "${name}" is done by ${workers.join(", ")}; delete them or give them another job first` : undefined;
+  });
+}
+
+export function deleteWorker(board: BoardSettings, name: string, holds: CardSummary | undefined, revision?: string): Team {
+  return deleteDefinition(board, "worker", name, revision, () =>
+    holds && `${name} holds #${holds.id}; wait for them to finish it, or mei worker stop ${name}, first`);
+}
+
+export function workerDefinition(name: string): WorkerDefinition {
+  const path = join(workersDir, `${checked(definitionName, name)}.toml`);
+  const text = readFileSync(path, "utf8");
+  return { settings: parseToml(path, text, workerFile), revision: revisionOf(text) };
 }
 
 export function listJobs(): { name: string; settings: z.output<typeof jobFile> }[] {
   return tomlFiles(jobsDir).map((path) => ({ name: nameOf(path), settings: loadToml(path, jobFile) }));
+}
+
+export type JobSettings = z.output<typeof jobFile>;
+export type JobListing = { name: string; revision: string; workers: string[] } & ({ settings: JobSettings } | { error: string });
+
+export function revisionOf(text: string): string {
+  return createHash("sha256").update(text).digest("hex").slice(0, 16);
+}
+
+function workersByJob(): Map<string, string[]> {
+  const byJob = new Map<string, string[]>();
+  for (const path of tomlFiles(workersDir)) {
+    try {
+      const { job } = parse(readFileSync(path, "utf8"));
+      if (typeof job === "string") byJob.set(job, [...(byJob.get(job) ?? []), nameOf(path)]);
+    } catch {}
+  }
+  return byJob;
+}
+
+function describeJob(path: string, byJob: Map<string, string[]>): JobListing {
+  const text = readFileSync(path, "utf8");
+  const listing = { name: nameOf(path), revision: revisionOf(text), workers: byJob.get(nameOf(path)) ?? [] };
+  try {
+    return { ...listing, settings: parseToml(path, text, jobFile) };
+  } catch (error) {
+    return { ...listing, error: (error as Error).message };
+  }
+}
+
+export function describeJobs(): JobListing[] {
+  const byJob = workersByJob();
+  return tomlFiles(jobsDir).map((path) => describeJob(path, byJob));
+}
+
+export function checked<S extends z.ZodType>(schema: S, input: unknown): z.output<S> {
+  const result = schema.safeParse(input);
+  if (!result.success) throw new Error(z.prettifyError(result.error));
+  return result.data;
+}
+
+export function describeJobNamed(name: string): JobListing {
+  const path = join(jobsDir, `${checked(definitionName, name)}.toml`);
+  if (!existsSync(path)) throw new Refusal("missing", `No job is named "${name}"`);
+  return describeJob(path, workersByJob());
 }
 
 export function listWorkerDefinitions(): { name: string; settings: z.output<typeof workerFile> }[] {

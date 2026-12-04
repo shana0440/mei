@@ -56,10 +56,21 @@ export const attention: Column = {
   notify: true,
 };
 
+export type ColumnRules = Column & { workersTakeFrom: boolean };
+
+/** A worker takes a card by moving it, so it can take from a column that moves to exactly one other. */
+export function workersCanTakeFrom(column: Column): boolean {
+  return column.name !== attentionName && column.movesTo.length === 1;
+}
+
 export function loadToml<Schema extends z.ZodType>(path: string, schema: Schema): z.output<Schema> {
+  return parseToml(path, readFileSync(path, "utf8"), schema);
+}
+
+export function parseToml<Schema extends z.ZodType>(path: string, text: string, schema: Schema): z.output<Schema> {
   let data: unknown;
   try {
-    data = parse(readFileSync(path, "utf8"));
+    data = parse(text);
   } catch (error) {
     throw new Error(`${path}: ${(error as Error).message}`);
   }
