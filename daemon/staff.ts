@@ -11,11 +11,13 @@ const usage = `Usage:
   mei worker resume <name>
   mei worker stop <name> [--kill]
   mei worker add <name> '<settings>' [--json]
+  mei worker update <name> '<settings>' [--revision <revision>] [--json]
 
 Workers are the files in workers/ in mei's home, each doing a job from jobs/. Run mei reload after editing them.
 Settings are JSON with the keys of a worker file, like
   {"job": "developer", "requires_tags": ["project/mei"], "instructions": "Prefer small commits."}
-Pass - to read them from stdin.`;
+Pass - to read them from stdin. update replaces all of a worker's settings; a setting left out comes from
+the job again. With --revision, it updates only if the file is still the revision mei worker show gave.`;
 
 function card({ id, title, tags }: CardSummary): string {
   return [`#${id}`, title, tags.join(", ")].filter(Boolean).join("  ");
@@ -43,7 +45,7 @@ function printWorker(worker: WorkerDetails): void {
 }
 
 await runCommand(async () => {
-  const { values, positionals } = parseArgs({ allowPositionals: true, options: { json: { type: "boolean" }, kill: { type: "boolean" } } });
+  const { values, positionals } = parseArgs({ allowPositionals: true, options: { json: { type: "boolean" }, kill: { type: "boolean" }, revision: { type: "string" } } });
   const [action, ...args] = positionals;
   const print = <T>(reply: T, asText: (reply: T) => void) => (values.json ? console.log(JSON.stringify(reply, null, 2)) : asText(reply));
   if (action === "list" && args.length === 0) {
@@ -66,10 +68,12 @@ await runCommand(async () => {
     console.log(paused ? `Paused ${args[0]}; they take no new cards until mei worker resume ${args[0]}` : `Resumed ${args[0]}`);
     return;
   }
-  if (action === "add" && args.length === 2) {
+  if ((action === "add" || action === "update") && args.length === 2) {
     const [name, settings] = args;
-    const saved = await request({ type: "saveTeam", change: { kind: "worker", name, settings: checked(workerFile, settingsFrom(settings)), replace: false } });
-    print({ name, ...saved }, () => console.log(`Added worker ${name}`));
+    const replace = action === "update";
+    const change = { kind: "worker" as const, name, settings: checked(workerFile, settingsFrom(settings)), replace, revision: values.revision };
+    const saved = await request({ type: "saveTeam", change });
+    print({ name, ...saved }, () => console.log(`${replace ? "Updated" : "Added"} worker ${name}`));
     return;
   }
   throw new Error(usage);
