@@ -131,10 +131,16 @@ export function loadTeam(board: BoardSettings, replacement?: { path: string; tex
 
 export const definitionName = z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_-]*$/, "Use a simple name without paths");
 export const teamChange = z.discriminatedUnion("kind", [
-  z.strictObject({ kind: z.literal("job"), name: definitionName, settings: jobFile, replace: z.boolean().default(false) }),
-  z.strictObject({ kind: z.literal("worker"), name: definitionName, settings: workerFile, replace: z.boolean().default(false) }),
+  z.strictObject({ kind: z.literal("job"), name: definitionName, settings: jobFile, replace: z.boolean().default(false), revision: z.string().optional() }),
+  z.strictObject({ kind: z.literal("worker"), name: definitionName, settings: workerFile, replace: z.boolean().default(false), revision: z.string().optional() }),
 ]);
 export type TeamChange = z.output<typeof teamChange>;
+
+function checkRevision(path: string, kind: string, name: string, revision?: string): void {
+  if (revision === undefined) return;
+  const current = revisionOf(readFileSync(path, "utf8"));
+  if (current !== revision) throw new Refusal("conflict", `The ${kind} "${name}" changed since revision ${revision}; it is now ${current}`);
+}
 
 export function saveTeam(board: BoardSettings, input: TeamChange): { team: Team; revision: string } {
   const change = checked(teamChange, input);
@@ -144,6 +150,7 @@ export function saveTeam(board: BoardSettings, input: TeamChange): { team: Team;
     throw change.replace ? new Refusal("missing", `No ${change.kind} is named "${change.name}"`)
       : new Refusal("exists", `A ${change.kind} named "${change.name}" already exists; replace it to change it`);
   }
+  if (change.replace) checkRevision(path, change.kind, change.name, change.revision);
   const text = stringifyToml(change.settings);
   const team = loadTeam(board, { path, text });
   mkdirSync(dir, { recursive: true });

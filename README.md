@@ -331,6 +331,7 @@ Create a worktree for each card and comment its path.
 mei job list             # each job, its settings, the workers who do it, or why its file is invalid
 mei job show developer   # one job, with its instructions
 mei job add developer '{"model": "anthropic/claude-opus-5-5", "takes_from": ["TODO"]}'   # check the team with it, write jobs/developer.toml and apply it
+mei job update developer '{...}' --revision 6cfba499210ee0b5   # replace its settings, unless the file changed since that revision
 ```
 
 `mei job` prints JSON with `--json`, including each job's `revision`.
@@ -411,7 +412,7 @@ The daemon is the one long-lived process: it holds the message queue, fires sche
 | `npm run schedule -- <list\|run\|add\|remove\|enable\|disable>` | [manage schedules](#managing-schedules) |
 | `npm run background -- <add\|watch\|list\|cancel>` | [run a task or watch a script in the background](#background-tasks) |
 | `npm run board -- [show\|tags\|add\|comment\|tag\|untag\|move]` | [use the task board](#task-board) |
-| `npm run job -- <list\|show\|add>` | [see and change jobs](#workers) |
+| `npm run job -- <list\|show\|add\|update>` | [see and change jobs](#workers) |
 | `npm run worker -- <list\|show\|pause\|resume>` | [see and pause workers](#workers) |
 | `npm run config -- [get <key> \| set <key> <value>]` | [change settings](#configuration) |
 | `npm run update` | [replace home files with newer ones from the template](#home) |
