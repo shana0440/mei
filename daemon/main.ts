@@ -261,8 +261,9 @@ await runCommand(async () => {
     heldCard: ({ turnToken }) => dispatcher.heldCard(turnToken),
     settings: () => ({ roles: config.roles, jobs: listJobs(), workers: listWorkerDefinitions() }),
     saveTeam: ({ change }) => {
-      setTeam(saveTeam(board.settings, change));
-      return {};
+      const { team, revision } = saveTeam(board.settings, change);
+      setTeam(team);
+      return { revision };
     },
     board: () => ({ columns: markCards(team, dispatcher.listColumns()) }),
     card: ({ id }) => ({ card: dispatcher.card(id) }),

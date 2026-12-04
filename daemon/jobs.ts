@@ -136,18 +136,19 @@ export const teamChange = z.discriminatedUnion("kind", [
 ]);
 export type TeamChange = z.output<typeof teamChange>;
 
-export function saveTeam(board: BoardSettings, input: TeamChange): Team {
-  const change = teamChange.parse(input);
+export function saveTeam(board: BoardSettings, input: TeamChange): { team: Team; revision: string } {
+  const change = checked(teamChange, input);
   const dir = change.kind === "job" ? jobsDir : workersDir;
   const path = join(dir, `${change.name}.toml`);
   if (existsSync(path) !== change.replace) {
-    throw change.replace ? new Refusal("missing", `No definition at ${path}`) : new Refusal("exists", `${path} already exists; use replace explicitly`);
+    throw change.replace ? new Refusal("missing", `No ${change.kind} is named "${change.name}"`)
+      : new Refusal("exists", `A ${change.kind} named "${change.name}" already exists; replace it to change it`);
   }
   const text = stringifyToml(change.settings);
   const team = loadTeam(board, { path, text });
   mkdirSync(dir, { recursive: true });
   writeFileSync(path, text, { flag: change.replace ? "w" : "wx" });
-  return team;
+  return { team, revision: revisionOf(text) };
 }
 
 export function listJobs(): { name: string; settings: z.output<typeof jobFile> }[] {
@@ -187,7 +188,7 @@ export function describeJobs(): JobListing[] {
   return tomlFiles(jobsDir).map((path) => describeJob(path, byJob));
 }
 
-function checked<S extends z.ZodType>(schema: S, input: unknown): z.output<S> {
+export function checked<S extends z.ZodType>(schema: S, input: unknown): z.output<S> {
   const result = schema.safeParse(input);
   if (!result.success) throw new Error(z.prettifyError(result.error));
   return result.data;
