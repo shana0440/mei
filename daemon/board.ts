@@ -57,9 +57,13 @@ export const attention: Column = {
 };
 
 export function loadToml<Schema extends z.ZodType>(path: string, schema: Schema): z.output<Schema> {
+  return parseToml(path, readFileSync(path, "utf8"), schema);
+}
+
+export function parseToml<Schema extends z.ZodType>(path: string, text: string, schema: Schema): z.output<Schema> {
   let data: unknown;
   try {
-    data = parse(readFileSync(path, "utf8"));
+    data = parse(text);
   } catch (error) {
     throw new Error(`${path}: ${(error as Error).message}`);
   }

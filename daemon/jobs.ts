@@ -1,9 +1,10 @@
+import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { parse } from "smol-toml";
 import { z } from "zod";
-import { attention, loadToml, missingOr, text } from "./board.ts";
+import { attention, loadToml, missingOr, parseToml, text } from "./board.ts";
 import type { BoardSettings } from "./board.ts";
 import type { CardSummary, ColumnListing } from "./dispatcher.ts";
 import { jobsDir, workersDir } from "./paths.ts";
@@ -151,6 +152,39 @@ export function saveTeam(board: BoardSettings, input: TeamChange): Team {
 
 export function listJobs(): { name: string; settings: z.output<typeof jobFile> }[] {
   return tomlFiles(jobsDir).map((path) => ({ name: nameOf(path), settings: loadToml(path, jobFile) }));
+}
+
+export type JobSettings = z.output<typeof jobFile>;
+export type JobListing = { name: string; revision: string; workers: string[] } & ({ settings: JobSettings } | { error: string });
+
+export function revisionOf(text: string): string {
+  return createHash("sha256").update(text).digest("hex").slice(0, 16);
+}
+
+function workersByJob(): Map<string, string[]> {
+  const byJob = new Map<string, string[]>();
+  for (const path of tomlFiles(workersDir)) {
+    try {
+      const { job } = parse(readFileSync(path, "utf8"));
+      if (typeof job === "string") byJob.set(job, [...(byJob.get(job) ?? []), nameOf(path)]);
+    } catch {}
+  }
+  return byJob;
+}
+
+function describeJob(path: string, byJob: Map<string, string[]>): JobListing {
+  const text = readFileSync(path, "utf8");
+  const listing = { name: nameOf(path), revision: revisionOf(text), workers: byJob.get(nameOf(path)) ?? [] };
+  try {
+    return { ...listing, settings: parseToml(path, text, jobFile) };
+  } catch (error) {
+    return { ...listing, error: (error as Error).message };
+  }
+}
+
+export function describeJobs(): JobListing[] {
+  const byJob = workersByJob();
+  return tomlFiles(jobsDir).map((path) => describeJob(path, byJob));
 }
 
 export function listWorkerDefinitions(): { name: string; settings: z.output<typeof workerFile> }[] {

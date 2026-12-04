@@ -327,6 +327,12 @@ Create a worktree for each card and comment its path.
 """
 ```
 
+```sh
+mei job list             # each job, its settings, the workers who do it, or why its file is invalid
+```
+
+`mei job` prints JSON with `--json`, including each job's `revision`.
+
 A worker is a file in `workers/`, named after the worker:
 
 ```toml
@@ -403,6 +409,7 @@ The daemon is the one long-lived process: it holds the message queue, fires sche
 | `npm run schedule -- <list\|run\|add\|remove\|enable\|disable>` | [manage schedules](#managing-schedules) |
 | `npm run background -- <add\|watch\|list\|cancel>` | [run a task or watch a script in the background](#background-tasks) |
 | `npm run board -- [show\|tags\|add\|comment\|tag\|untag\|move]` | [use the task board](#task-board) |
+| `npm run job -- list` | [see jobs](#workers) |
 | `npm run worker -- <list\|show\|pause\|resume>` | [see and pause workers](#workers) |
 | `npm run config -- [get <key> \| set <key> <value>]` | [change settings](#configuration) |
 | `npm run update` | [replace home files with newer ones from the template](#home) |
@@ -420,7 +427,7 @@ journalctl --user -u mei        # what the daemon printed
 
 `make install` runs `npm install`, then writes `~/.config/systemd/user/mei.service` and `~/.local/bin/mei` for this checkout, and starts the service (restarting it if it was already running). The service gets the `PATH` of the shell that ran `make install`, and mei can only use tools found on it. Run `make install` again after moving the checkout or changing where `node`, `git` and `pi-bolt` are installed.
 
-The `mei` subcommands talk to the running daemon over its Unix socket; they do not start another daemon. `mei chat` and `mei status` are the same clients as `npm run chat` and `npm run status`. `mei memory reset --yes` clears memory and conversations, as described under [Reset memory](#reset-memory). `mei dream`, `mei listen [--after <event number>]`, `mei schedule ...`, `mei background ...`, `mei board ...` and `mei worker ...` are also available. Run `mei --help` for usage.
+The `mei` subcommands talk to the running daemon over its Unix socket; they do not start another daemon. `mei chat` and `mei status` are the same clients as `npm run chat` and `npm run status`. `mei memory reset --yes` clears memory and conversations, as described under [Reset memory](#reset-memory). `mei dream`, `mei listen [--after <event number>]`, `mei schedule ...`, `mei background ...`, `mei board ...`, `mei job ...` and `mei worker ...` are also available. Run `mei --help` for usage.
 
 A command given `--json` that fails prints `{"error": "...", "reason": "..."}` on stderr. `reason` is there when a program can act on it: `exists`, `missing`, `conflict` (the file changed since the `revision` you passed) or `blocked` (something still depends on it).
 

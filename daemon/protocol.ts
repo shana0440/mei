@@ -1,7 +1,7 @@
 import type { CardDetails, CardEdit, CardRequest, Delegation } from "./dispatcher.ts";
 import type { Schedule } from "./config.ts";
 import type { BackgroundEvent, InboxEvent } from "./inbox.ts";
-import type { MarkedColumn, TeamChange, WorkerDetails, WorkerListing, listJobs } from "./jobs.ts";
+import type { JobListing, MarkedColumn, TeamChange, WorkerDetails, WorkerListing, listJobs } from "./jobs.ts";
 import type { ScheduleChange } from "./schedules.ts";
 import type { ConversationMessage, SummarizedSession } from "./sessions.ts";
 import type { Timer } from "./timers.ts";
@@ -39,6 +39,7 @@ export type Requests = {
   delegateCard: { message: { card: CardRequest; suitableWorkers: string[] }; reply: Delegation };
   editCard: { message: { edit: CardEdit; turnToken?: string }; reply: {} };
   finishCard: { message: { id: number; to: string; summary: string; turnToken: string }; reply: {} };
+  jobs: { message: {}; reply: { jobs: JobListing[] } };
   workers: { message: {}; reply: { workers: WorkerListing[] } };
   worker: { message: { name: string }; reply: { worker: WorkerDetails } };
   pauseWorker: { message: { name: string; paused: boolean }; reply: {} };

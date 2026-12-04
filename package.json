@@ -13,6 +13,7 @@
     "schedule": "node daemon/schedule.ts",
     "background": "node daemon/background.ts",
     "board": "node daemon/cards.ts",
+    "job": "node daemon/job.ts",
     "worker": "node daemon/staff.ts",
     "update": "node daemon/update.ts",
     "config": "node daemon/configure.ts"
