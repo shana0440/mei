@@ -347,6 +347,8 @@ requires_tags = ["ready-for-agent", "project/mei"]   # replaces the job's
 instructions = "Prefer small commits."               # added after the job's
 ```
 
+`mei model list` prints the models Pi-Bolt can run, as the `provider/id` to give `model`; `mei model list opus` narrows them down, and `--json` prints them as a list.
+
 A worker can set `model`, `takes_from` and `requires_tags` to replace the job's. A worker can take a card that is in one of its `takes_from` columns, has all of its `requires_tags`, and is not held by anyone. Taking a card moves it to the one column its column `moves_to`, so a column that workers take from must move to exactly one column. Run `mei reload` after editing. A worker whose job doesn't exist, a job without a model, or an unknown column is reported, and the old jobs and workers stay in use.
 
 ```sh
@@ -403,7 +405,7 @@ To subscribe from your own program, connect to the Unix socket `state/mei.sock` 
 
 ## Running
 
-The daemon is the one long-lived process: it holds the message queue, fires schedules, closes quiet sessions and starts an agent run for each of them. Every other command is a small client that talks to it, so nothing but `config` works while it is stopped.
+The daemon is the one long-lived process: it holds the message queue, fires schedules, closes quiet sessions and starts an agent run for each of them. Every other command is a small client that talks to it, so nothing but `config`, `model` and `update` works while it is stopped.
 
 | Command | What it does |
 |---|---|
@@ -419,6 +421,7 @@ The daemon is the one long-lived process: it holds the message queue, fires sche
 | `npm run board -- [show\|tags\|columns\|add\|comment\|tag\|untag\|move]` | [use the task board](#task-board) |
 | `npm run job -- <list\|show\|add\|update\|delete>` | [see and change jobs](#workers) |
 | `npm run worker -- <list\|show\|add\|update\|delete\|pause\|resume>` | [see, change and pause workers](#workers) |
+| `npm run model -- list` | [list the models a job can use](#workers) |
 | `npm run config -- [get <key> \| set <key> <value>]` | [change settings](#configuration) |
 | `npm run update` | [replace home files with newer ones from the template](#home) |
 

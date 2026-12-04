@@ -15,6 +15,7 @@
     "board": "node daemon/cards.ts",
     "job": "node daemon/job.ts",
     "worker": "node daemon/staff.ts",
+    "model": "node daemon/model.ts",
     "update": "node daemon/update.ts",
     "config": "node daemon/configure.ts"
   },
