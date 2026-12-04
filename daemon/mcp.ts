@@ -53,6 +53,7 @@ if (turnToken !== undefined) {
   tool("run_schedule", "Queue a scheduled job now. Agent work runs after this turn.", z.strictObject({ name }), (args) => request({ type: "job", ...args }));
   tool("settings", "Read available roles and raw job and worker definitions for explicit staffing or scheduling requests. Worker definitions contain only their own settings, before job inheritance.", empty, () => request({ type: "settings" }));
   tool("save_team", "Create or explicitly replace a job or worker definition. Validates the whole team before saving and applies for the next card.", z.strictObject({ change: teamChange }), (args) => request({ type: "saveTeam", ...args }));
+  tool("delete_job", "Delete a job's definition when the user asks. Refused while any worker does the job: delete those workers or give them another job first.", z.strictObject({ name }), (args) => request({ type: "deleteJob", ...args }));
   tool("workers", "Read actual worker capabilities before delegating: effective job instructions, required tags, columns, paused state and held cards. A held card means busy, not unsuitable.", empty, () => request({ type: "workers" }));
   tool("worker", "Read a worker's held card and eligible cards.", z.strictObject({ name }), (args) => request({ type: "worker", ...args }));
   tool("pause_worker", "Pause or resume taking new cards; does not interrupt held work.", z.strictObject({ name, paused: z.boolean() }), (args) => request({ type: "pauseWorker", ...args }));
