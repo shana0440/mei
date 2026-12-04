@@ -40,6 +40,7 @@ export type Requests = {
   editCard: { message: { edit: CardEdit; turnToken?: string }; reply: {} };
   finishCard: { message: { id: number; to: string; summary: string; turnToken: string }; reply: {} };
   jobs: { message: {}; reply: { jobs: JobListing[] } };
+  jobDetails: { message: { name: string }; reply: { job: JobListing } };
   workers: { message: {}; reply: { workers: WorkerListing[] } };
   worker: { message: { name: string }; reply: { worker: WorkerDetails } };
   pauseWorker: { message: { name: string; paused: boolean }; reply: {} };

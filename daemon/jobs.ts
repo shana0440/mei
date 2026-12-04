@@ -187,6 +187,18 @@ export function describeJobs(): JobListing[] {
   return tomlFiles(jobsDir).map((path) => describeJob(path, byJob));
 }
 
+function checked<S extends z.ZodType>(schema: S, input: unknown): z.output<S> {
+  const result = schema.safeParse(input);
+  if (!result.success) throw new Error(z.prettifyError(result.error));
+  return result.data;
+}
+
+export function describeJobNamed(name: string): JobListing {
+  const path = join(jobsDir, `${checked(definitionName, name)}.toml`);
+  if (!existsSync(path)) throw new Refusal("missing", `No job is named "${name}"`);
+  return describeJob(path, workersByJob());
+}
+
 export function listWorkerDefinitions(): { name: string; settings: z.output<typeof workerFile> }[] {
   return tomlFiles(workersDir).map((path) => ({ name: nameOf(path), settings: loadToml(path, workerFile) }));
 }

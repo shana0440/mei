@@ -8,7 +8,7 @@ import { runCommand } from "./client.ts";
 import { loadConfig } from "./config.ts";
 import type { Config } from "./config.ts";
 import { openDb } from "./db.ts";
-import { canTake, describeJobs, listJobs, listWorker, listWorkerDefinitions, loadTeam, markCards, nobodyCanTake, saveTeam, setPaused } from "./jobs.ts";
+import { canTake, describeJobNamed, describeJobs, listJobs, listWorker, listWorkerDefinitions, loadTeam, markCards, nobodyCanTake, saveTeam, setPaused } from "./jobs.ts";
 import type { Team } from "./jobs.ts";
 import {
   addEvent,
@@ -284,6 +284,7 @@ await runCommand(async () => {
       return {};
     },
     jobs: () => ({ jobs: describeJobs() }),
+    jobDetails: ({ name }) => ({ job: describeJobNamed(name) }),
     workers: () => {
       const all = dispatcher.listCards();
       return { workers: team.workers.map((worker) => listWorker(worker, all)) };
