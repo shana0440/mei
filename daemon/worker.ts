@@ -66,7 +66,7 @@ ${watchHint}`;
 
 const boardHint = `## Task board
 
-Answer ordinary questions conversationally. Handle routine bookkeeping and mei configuration directly using the relevant skills. For other requested work, follow ${boardSkillPath}: read the actual workers' capabilities and delegate only when one genuinely fits; otherwise do the work yourself when possible. When the user answers a question from a card, follow that skill to put the answer on the card.`;
+Answer ordinary questions conversationally. Handle routine bookkeeping and mei configuration directly using mei's tools and the relevant skills. For other requested work, follow ${boardSkillPath}: read the actual workers' capabilities and delegate only when one genuinely fits; otherwise do the work yourself when possible. When the user answers a question from a card, follow that skill to put the answer on the card.`;
 
 const inBackground = `You are running as a background task: the user is not here to answer questions, so decide for yourself and report what you did.
 
