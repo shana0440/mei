@@ -8,7 +8,7 @@ import { runCommand } from "./client.ts";
 import { loadConfig } from "./config.ts";
 import type { Config } from "./config.ts";
 import { openDb } from "./db.ts";
-import { canTake, deleteJob, describeJobNamed, describeJobs, listJobs, listWorker, listWorkerDefinitions, loadTeam, markCards, nobodyCanTake, saveTeam, setPaused, workerDefinition } from "./jobs.ts";
+import { canTake, deleteJob, deleteWorker, describeJobNamed, describeJobs, listJobs, listWorker, listWorkerDefinitions, loadTeam, markCards, nobodyCanTake, saveTeam, setPaused, workerDefinition } from "./jobs.ts";
 import type { Team } from "./jobs.ts";
 import {
   addEvent,
@@ -267,6 +267,11 @@ await runCommand(async () => {
     },
     deleteJob: ({ name, revision }) => {
       setTeam(deleteJob(board.settings, name, revision));
+      return {};
+    },
+    deleteWorker: ({ name, revision }) => {
+      const holds = dispatcher.listCards().find((card) => card.holder === name);
+      setTeam(deleteWorker(board.settings, name, holds, revision));
       return {};
     },
     board: () => ({ columns: markCards(team, dispatcher.listColumns()) }),

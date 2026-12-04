@@ -13,6 +13,7 @@ export type Requests = {
   settings: { message: {}; reply: { roles: import("./config.ts").Role[]; jobs: ReturnType<typeof listJobs> } };
   saveTeam: { message: { change: TeamChange }; reply: { revision: string } };
   deleteJob: { message: { name: string; revision?: string }; reply: {} };
+  deleteWorker: { message: { name: string; revision?: string }; reply: {} };
   history: { message: { sessionId?: string }; reply: { messages: ConversationMessage[] } };
   chat: { message: { text: string; debug?: boolean }; reply: { result: string; topic: string } };
   job: { message: { name: string }; reply: { eventId: number } };

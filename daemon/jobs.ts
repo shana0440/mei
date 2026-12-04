@@ -163,15 +163,27 @@ export function saveTeam(board: BoardSettings, input: TeamChange): { team: Team;
   return { team, revision: revisionOf(text) };
 }
 
-export function deleteJob(board: BoardSettings, name: string, revision?: string): Team {
-  const path = join(jobsDir, `${checked(definitionName, name)}.toml`);
-  if (!existsSync(path)) throw new Refusal("missing", `No job is named "${name}"`);
-  checkRevision(path, "job", name, revision);
-  const workers = workersByJob().get(name) ?? [];
-  if (workers.length > 0) throw new Refusal("blocked", `The job "${name}" is done by ${workers.join(", ")}; delete them or give them another job first`);
+function deleteDefinition(board: BoardSettings, kind: "job" | "worker", name: string, revision: string | undefined, blocker: () => string | undefined): Team {
+  const path = join(kind === "job" ? jobsDir : workersDir, `${checked(definitionName, name)}.toml`);
+  if (!existsSync(path)) throw new Refusal("missing", `No ${kind} is named "${name}"`);
+  checkRevision(path, kind, name, revision);
+  const blocked = blocker();
+  if (blocked) throw new Refusal("blocked", blocked);
   const team = loadTeam(board, { path });
   rmSync(path);
   return team;
+}
+
+export function deleteJob(board: BoardSettings, name: string, revision?: string): Team {
+  return deleteDefinition(board, "job", name, revision, () => {
+    const workers = workersByJob().get(name) ?? [];
+    return workers.length > 0 ? `The job "${name}" is done by ${workers.join(", ")}; delete them or give them another job first` : undefined;
+  });
+}
+
+export function deleteWorker(board: BoardSettings, name: string, holds: CardSummary | undefined, revision?: string): Team {
+  return deleteDefinition(board, "worker", name, revision, () =>
+    holds && `${name} holds #${holds.id}; wait for them to finish it, or mei worker stop ${name}, first`);
 }
 
 export function workerDefinition(name: string): WorkerDefinition {

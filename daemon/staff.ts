@@ -12,12 +12,14 @@ const usage = `Usage:
   mei worker stop <name> [--kill]
   mei worker add <name> '<settings>' [--json]
   mei worker update <name> '<settings>' [--revision <revision>] [--json]
+  mei worker delete <name> [--revision <revision>] [--json]
 
 Workers are the files in workers/ in mei's home, each doing a job from jobs/. Run mei reload after editing them.
 Settings are JSON with the keys of a worker file, like
   {"job": "developer", "requires_tags": ["project/mei"], "instructions": "Prefer small commits."}
 Pass - to read them from stdin. update replaces all of a worker's settings; a setting left out comes from
-the job again. With --revision, it updates only if the file is still the revision mei worker show gave.`;
+the job again. With --revision, update and delete go ahead only if the file is still the revision mei worker
+show gave. A worker holding a card can't be deleted.`;
 
 function card({ id, title, tags }: CardSummary): string {
   return [`#${id}`, title, tags.join(", ")].filter(Boolean).join("  ");
@@ -74,6 +76,11 @@ await runCommand(async () => {
     const change = { kind: "worker" as const, name, settings: checked(workerFile, settingsFrom(settings)), replace, revision: values.revision };
     const saved = await request({ type: "saveTeam", change });
     print({ name, ...saved }, () => console.log(`${replace ? "Updated" : "Added"} worker ${name}`));
+    return;
+  }
+  if (action === "delete" && args.length === 1) {
+    await request({ type: "deleteWorker", name: args[0], revision: values.revision });
+    print({ name: args[0] }, () => console.log(`Deleted worker ${args[0]}`));
     return;
   }
   throw new Error(usage);
