@@ -1,6 +1,7 @@
 import { rmSync } from "node:fs";
 import { createServer } from "node:net";
 import type { Server } from "node:net";
+import { Refusal } from "./protocol.ts";
 import type { Message, Reply, RequestType } from "./protocol.ts";
 
 export type Send = (line: unknown) => void;
@@ -16,7 +17,7 @@ async function reply(handlers: Handlers, requestLine: string, send: Send, closed
     if (!handler) throw new Error(`Unknown request type "${message.type}"`);
     return await handler(message, send, closed);
   } catch (error) {
-    return { error: (error as Error).message };
+    return { error: (error as Error).message, ...(error instanceof Refusal ? { reason: error.reason } : {}) };
   }
 }
 

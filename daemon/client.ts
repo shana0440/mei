@@ -1,6 +1,7 @@
 import { connect } from "node:net";
 import { socketPath } from "./paths.ts";
-import type { Message, Reply, RequestType } from "./protocol.ts";
+import { Refusal } from "./protocol.ts";
+import type { Message, Reply, RefusalReason, RequestType } from "./protocol.ts";
 
 export class DaemonNotRunning extends Error {
   constructor() {
@@ -37,8 +38,8 @@ export async function request<T extends RequestType>(
     last = line;
   });
   if (last === undefined) throw new Error("The mei daemon stopped before replying");
-  const reply: Reply<T> & { error?: string } = JSON.parse(last);
-  if (reply.error) throw new Error(reply.error);
+  const reply: Reply<T> & { error?: string; reason?: RefusalReason } = JSON.parse(last);
+  if (reply.error) throw reply.reason ? new Refusal(reply.reason, reply.error) : new Error(reply.error);
   return reply;
 }
 
@@ -46,7 +47,9 @@ export async function runCommand(command: () => Promise<void>): Promise<void> {
   try {
     await command();
   } catch (error) {
-    console.error((error as Error).message);
+    const { message } = error as Error;
+    const reason = error instanceof Refusal ? error.reason : undefined;
+    console.error(process.argv.includes("--json") ? JSON.stringify({ error: message, reason }) : message);
     process.exit(1);
   }
 }

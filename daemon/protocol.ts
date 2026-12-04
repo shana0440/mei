@@ -45,6 +45,17 @@ export type Requests = {
   stopWorker: { message: { name: string; kill: boolean }; reply: { cardId: number } };
 };
 
+export type RefusalReason = "exists" | "missing" | "conflict" | "blocked";
+
+export class Refusal extends Error {
+  readonly reason: RefusalReason;
+
+  constructor(reason: RefusalReason, message: string) {
+    super(message);
+    this.reason = reason;
+  }
+}
+
 export type RequestType = keyof Requests;
 export type Message<T extends RequestType> = { type: T } & Requests[T]["message"];
 export type Reply<T extends RequestType> = Requests[T]["reply"];

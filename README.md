@@ -422,6 +422,8 @@ journalctl --user -u mei        # what the daemon printed
 
 The `mei` subcommands talk to the running daemon over its Unix socket; they do not start another daemon. `mei chat` and `mei status` are the same clients as `npm run chat` and `npm run status`. `mei memory reset --yes` clears memory and conversations, as described under [Reset memory](#reset-memory). `mei dream`, `mei listen [--after <event number>]`, `mei schedule ...`, `mei background ...`, `mei board ...` and `mei worker ...` are also available. Run `mei --help` for usage.
 
+A command given `--json` that fails prints `{"error": "...", "reason": "..."}` on stderr. `reason` is there when a program can act on it: `exists`, `missing`, `conflict` (the file changed since the `revision` you passed) or `blocked` (something still depends on it).
+
 `make uninstall` stops the service and removes both files.
 
 The full record of each answer and scheduled run is in `state/logs/` in the home.

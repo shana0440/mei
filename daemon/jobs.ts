@@ -7,6 +7,7 @@ import { attention, loadToml, missingOr, text } from "./board.ts";
 import type { BoardSettings } from "./board.ts";
 import type { CardSummary, ColumnListing } from "./dispatcher.ts";
 import { jobsDir, workersDir } from "./paths.ts";
+import { Refusal } from "./protocol.ts";
 import { stringifyToml } from "./toml.ts";
 
 const model = text.min(1, { error: "must name a model as provider/id" });
@@ -138,7 +139,9 @@ export function saveTeam(board: BoardSettings, input: TeamChange): Team {
   const change = teamChange.parse(input);
   const dir = change.kind === "job" ? jobsDir : workersDir;
   const path = join(dir, `${change.name}.toml`);
-  if (existsSync(path) !== change.replace) throw new Error(change.replace ? `No definition at ${path}` : `${path} already exists; use replace explicitly`);
+  if (existsSync(path) !== change.replace) {
+    throw change.replace ? new Refusal("missing", `No definition at ${path}`) : new Refusal("exists", `${path} already exists; use replace explicitly`);
+  }
   const text = stringifyToml(change.settings);
   const team = loadTeam(board, { path, text });
   mkdirSync(dir, { recursive: true });
